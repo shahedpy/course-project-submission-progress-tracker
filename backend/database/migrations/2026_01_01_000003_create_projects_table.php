@@ -5,7 +5,8 @@ use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 
-return new class extends Migration {
+return new class extends Migration
+{
     public function up(): void
     {
         Schema::create('projects', function (Blueprint $table) {
@@ -18,10 +19,15 @@ return new class extends Migration {
             $table->string('github_url')->nullable();               // FR-11
             $table->unsignedTinyInteger('completion')->default(0);  // FR-05
             $table->enum('status', ['pending', 'submitted', 'under_review', 'approved', 'rejected'])
-                  ->default('pending')->index();                     // FR-07
+                ->default('pending')->index();                     // FR-07
             $table->timestamps();
         });
-        DB::statement('ALTER TABLE projects ADD CONSTRAINT projects_completion_range CHECK (completion BETWEEN 0 AND 100)');
+        if (DB::getDriverName() === 'sqlite') {
+            DB::unprepared("CREATE TRIGGER projects_completion_range_insert BEFORE INSERT ON projects WHEN NEW.completion < 0 OR NEW.completion > 100 BEGIN SELECT RAISE(ABORT, 'projects_completion_range'); END");
+            DB::unprepared("CREATE TRIGGER projects_completion_range_update BEFORE UPDATE OF completion ON projects WHEN NEW.completion < 0 OR NEW.completion > 100 BEGIN SELECT RAISE(ABORT, 'projects_completion_range'); END");
+        } else {
+            DB::statement('ALTER TABLE projects ADD CONSTRAINT projects_completion_range CHECK (completion BETWEEN 0 AND 100)');
+        }
 
         Schema::create('project_status_histories', function (Blueprint $table) {
             $table->id();

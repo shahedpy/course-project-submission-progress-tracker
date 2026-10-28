@@ -1,0 +1,300 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\Course;
+use App\Models\Project;
+use App\Models\User;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Storage;
+use Laravel\Sanctum\Sanctum;
+use Tests\TestCase;
+
+class ProjectWorkflowTest extends TestCase
+{
+    use RefreshDatabase;
+
+    public function test_only_administrators_can_create_accounts_and_students_need_profile_details(): void
+    {
+        $this->postJson('/api/auth/register', [])->assertNotFound();
+
+        $admin = $this->makeUserWithRole(User::ADMIN);
+        $student = $this->makeUserWithRole(User::STUDENT);
+        Sanctum::actingAs($student);
+        $this->postJson('/api/users', [])->assertForbidden();
+
+        Sanctum::actingAs($admin);
+        $this->postJson('/api/users', [
+            'name' => 'Incomplete Student',
+            'username' => 'incomplete-student',
+            'email' => 'incomplete@example.test',
+            'password' => 'correct-horse-battery',
+            'password_confirmation' => 'correct-horse-battery',
+            'role' => User::STUDENT,
+        ])->assertUnprocessable()
+            ->assertJsonValidationErrors(['student_id', 'department', 'section', 'intake']);
+
+        $response = $this->postJson('/api/users', [
+            'name' => 'New Student',
+            'username' => 'new-student',
+            'email' => 'student@example.test',
+            'student_id' => '20230000001',
+            'department' => 'Computer Science and Engineering',
+            'section' => '03',
+            'intake' => '45',
+            'password' => 'correct-horse-battery',
+            'password_confirmation' => 'correct-horse-battery',
+            'role' => User::STUDENT,
+        ]);
+
+        $response->assertCreated()
+            ->assertJsonPath('user.role', User::STUDENT)
+            ->assertJsonPath('user.student_id', '20230000001')
+            ->assertJsonPath('user.department', 'Computer Science and Engineering')
+            ->assertJsonPath('user.section', '03')
+            ->assertJsonPath('user.intake', '45')
+            ->assertJsonStructure(['user' => ['id', 'name', 'username', 'email', 'student_id', 'department', 'section', 'intake', 'role']]);
+        $this->assertDatabaseHas('users', [
+            'username' => 'new-student',
+            'student_id' => '20230000001',
+            'department' => 'Computer Science and Engineering',
+            'section' => '03',
+            'intake' => '45',
+            'role' => User::STUDENT,
+        ]);
+
+        $this->postJson('/api/users', [
+            'name' => 'New Supervisor',
+            'username' => 'new-supervisor',
+            'email' => 'supervisor@example.test',
+            'password' => 'correct-horse-battery',
+            'password_confirmation' => 'correct-horse-battery',
+            'role' => User::SUPERVISOR,
+        ])->assertCreated()->assertJsonPath('user.role', User::SUPERVISOR);
+
+    }
+
+    public function test_login_returns_the_student_profile_and_protected_identity(): void
+    {
+        $student = User::factory()->create([
+            'student_id' => '20230000001',
+            'department' => 'Computer Science and Engineering',
+            'section' => '03',
+            'intake' => '45',
+        ]);
+
+        $login = $this->postJson('/api/auth/login', [
+            'login' => $student->username,
+            'password' => 'password',
+        ])->assertOk();
+
+        $this->withToken($login->json('token'))
+            ->getJson('/api/auth/me')
+            ->assertOk()
+            ->assertJsonPath('user.student_id', '20230000001')
+            ->assertJsonPath('user.intake', '45');
+    }
+
+    public function test_students_can_only_view_their_own_projects(): void
+    {
+        $owner = $this->makeUserWithRole(User::STUDENT);
+        $otherStudent = $this->makeUserWithRole(User::STUDENT);
+        $course = Course::create(['code' => 'CSE-474', 'title' => 'Web Database Programming']);
+        $course->users()->attach([$owner->id => ['role' => User::STUDENT], $otherStudent->id => ['role' => User::STUDENT]]);
+        $project = $this->makeProject($course, $otherStudent, 'Private project');
+
+        Sanctum::actingAs($owner);
+
+        $this->getJson('/api/projects/'.$project->id)->assertNotFound();
+        $this->getJson('/api/projects')->assertOk()->assertJsonCount(0, 'projects');
+    }
+
+    public function test_dashboard_counts_only_projects_visible_to_the_student(): void
+    {
+        $student = $this->makeUserWithRole(User::STUDENT);
+        $otherStudent = $this->makeUserWithRole(User::STUDENT);
+        $course = Course::create(['code' => 'CSE-474', 'title' => 'Web Database Programming']);
+        $course->users()->attach([
+            $student->id => ['role' => User::STUDENT],
+            $otherStudent->id => ['role' => User::STUDENT],
+        ]);
+        $this->makeProject($course, $student, 'Visible project');
+        $this->makeProject($course, $otherStudent, 'Hidden project');
+        Sanctum::actingAs($student);
+
+        $this->getJson('/api/dashboard')
+            ->assertOk()
+            ->assertJsonPath('summary.projects', 1)
+            ->assertJsonCount(1, 'projects')
+            ->assertJsonPath('projects.0.title', 'Visible project');
+    }
+
+    public function test_enrolled_students_can_create_projects_with_pending_history(): void
+    {
+        $student = $this->makeUserWithRole(User::STUDENT);
+        $course = Course::create(['code' => 'CSE-474', 'title' => 'Web Database Programming']);
+        $course->users()->attach($student->id, ['role' => User::STUDENT]);
+        Sanctum::actingAs($student);
+
+        $response = $this->postJson('/api/projects', [
+            'course_id' => $course->id,
+            'title' => 'Course tracker',
+            'description' => 'A project tracking submissions.',
+            'github_url' => 'https://github.com/student/course-tracker',
+        ]);
+
+        $response->assertCreated()->assertJsonPath('project.status', 'pending');
+        $this->assertDatabaseHas('project_status_histories', [
+            'project_id' => $response->json('project.id'),
+            'actor_id' => $student->id,
+            'old_status' => null,
+            'new_status' => 'pending',
+        ]);
+    }
+
+    public function test_student_submission_and_supervisor_review_are_recorded(): void
+    {
+        $student = $this->makeUserWithRole(User::STUDENT);
+        $supervisor = $this->makeUserWithRole(User::SUPERVISOR);
+        $course = Course::create(['code' => 'CSE-474', 'title' => 'Web Database Programming']);
+        $course->users()->attach([
+            $student->id => ['role' => User::STUDENT],
+            $supervisor->id => ['role' => User::SUPERVISOR],
+        ]);
+        $project = $this->makeProject($course, $student, 'Tracker');
+
+        Sanctum::actingAs($student);
+        $submissionResponse = $this->postJson('/api/projects/'.$project->id.'/submissions', [
+            'type' => 'proposal',
+            'source_url' => 'https://github.com/student/tracker',
+        ])->assertCreated();
+        $this->assertDatabaseHas('projects', ['id' => $project->id, 'status' => 'submitted']);
+
+        Sanctum::actingAs($supervisor);
+        $this->postJson('/api/projects/'.$project->id.'/review', [
+            'status' => 'under_review',
+            'comments' => 'Proposal reviewed.',
+        ])->assertOk()->assertJsonPath('project.status', 'under_review');
+        $this->postJson('/api/projects/'.$project->id.'/review', [
+            'status' => 'approved',
+            'comments' => 'Approved.',
+            'score' => 92,
+        ])->assertOk()->assertJsonPath('project.status', 'approved');
+
+        $this->assertDatabaseHas('project_status_histories', [
+            'project_id' => $project->id,
+            'actor_id' => $supervisor->id,
+            'new_status' => 'approved',
+        ]);
+        $this->assertDatabaseHas('evaluations', [
+            'project_id' => $project->id,
+            'submission_id' => $submissionResponse->json('submission.id'),
+            'reviewer_id' => $supervisor->id,
+            'score' => 92,
+        ]);
+    }
+
+    public function test_submission_files_are_downloadable_only_by_project_members(): void
+    {
+        Storage::fake('local');
+        $student = $this->makeUserWithRole(User::STUDENT);
+        $otherStudent = $this->makeUserWithRole(User::STUDENT);
+        $course = Course::create(['code' => 'CSE-474', 'title' => 'Web Database Programming']);
+        $course->users()->attach([
+            $student->id => ['role' => User::STUDENT],
+            $otherStudent->id => ['role' => User::STUDENT],
+        ]);
+        $project = $this->makeProject($course, $student, 'Private upload');
+        Sanctum::actingAs($student);
+
+        $submission = $this->post('/api/projects/'.$project->id.'/submissions', [
+            'type' => 'proposal',
+            'document' => UploadedFile::fake()->create('proposal.pdf', 20, 'application/pdf'),
+        ])->assertCreated()->json('submission');
+        Storage::disk('local')->assertExists($submission['document_path']);
+        $this->get('/api/submissions/'.$submission['id'].'/file')->assertOk();
+
+        Sanctum::actingAs($otherStudent);
+        $this->getJson('/api/submissions/'.$submission['id'].'/file')->assertNotFound();
+    }
+
+    public function test_progress_report_rejects_out_of_range_completion(): void
+    {
+        $student = $this->makeUserWithRole(User::STUDENT);
+        $course = Course::create(['code' => 'CSE-474', 'title' => 'Web Database Programming']);
+        $course->users()->attach($student->id, ['role' => User::STUDENT]);
+        $project = $this->makeProject($course, $student, 'Tracker');
+        Sanctum::actingAs($student);
+
+        $this->postJson('/api/projects/'.$project->id.'/reports', [
+            'percentage' => 101,
+            'notes' => 'Invalid completion.',
+            'report_date' => now()->toDateString(),
+        ])->assertUnprocessable()
+            ->assertJsonValidationErrors('percentage');
+        $this->assertDatabaseMissing('progress_reports', ['project_id' => $project->id]);
+    }
+
+    public function test_only_assigned_supervisors_can_manage_course_deadlines(): void
+    {
+        $supervisor = $this->makeUserWithRole(User::SUPERVISOR);
+        $otherSupervisor = $this->makeUserWithRole(User::SUPERVISOR);
+        $course = Course::create(['code' => 'CSE-474', 'title' => 'Web Database Programming']);
+        $course->users()->attach($supervisor->id, ['role' => User::SUPERVISOR]);
+        Sanctum::actingAs($supervisor);
+
+        $this->postJson('/api/deadlines', [
+            'title' => 'Proposal due',
+            'course_id' => $course->id,
+            'due_at' => now()->addWeek()->toDateTimeString(),
+        ])->assertCreated();
+
+        Sanctum::actingAs($otherSupervisor);
+        $this->postJson('/api/deadlines', [
+            'title' => 'Unauthorized deadline',
+            'course_id' => $course->id,
+            'due_at' => now()->addWeek()->toDateTimeString(),
+        ])->assertForbidden();
+    }
+
+    public function test_student_progress_updates_the_project_completion_value(): void
+    {
+        $student = $this->makeUserWithRole(User::STUDENT);
+        $course = Course::create(['code' => 'CSE-474', 'title' => 'Web Database Programming']);
+        $course->users()->attach($student->id, ['role' => User::STUDENT]);
+        $project = $this->makeProject($course, $student, 'Tracker');
+        Sanctum::actingAs($student);
+
+        $this->postJson('/api/projects/'.$project->id.'/reports', [
+            'percentage' => 45,
+            'notes' => 'Core workflow is in place.',
+            'report_date' => now()->toDateString(),
+        ])->assertCreated()->assertJsonPath('report.percentage', 45);
+
+        $this->assertDatabaseHas('projects', ['id' => $project->id, 'completion' => 45]);
+        $this->assertDatabaseHas('progress_reports', ['project_id' => $project->id, 'percentage' => 45]);
+    }
+
+    private function makeUserWithRole(string $role): User
+    {
+        $user = User::factory()->create();
+        $user->role = $role;
+        $user->save();
+
+        return $user;
+    }
+
+    private function makeProject(Course $course, User $owner, string $title): Project
+    {
+        $project = new Project([
+            'course_id' => $course->id,
+            'title' => $title,
+            'description' => 'Course project details',
+        ]);
+        $project->owner()->associate($owner);
+        $project->save();
+
+        return $project;
+    }
+}

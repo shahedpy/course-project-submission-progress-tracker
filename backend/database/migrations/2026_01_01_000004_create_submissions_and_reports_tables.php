@@ -5,7 +5,8 @@ use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 
-return new class extends Migration {
+return new class extends Migration
+{
     public function up(): void
     {
         Schema::create('submissions', function (Blueprint $table) {      // FR-04
@@ -29,7 +30,12 @@ return new class extends Migration {
             $table->date('report_date');
             $table->timestamps();
         });
-        DB::statement('ALTER TABLE progress_reports ADD CONSTRAINT progress_pct_range CHECK (percentage BETWEEN 0 AND 100)');
+        if (DB::getDriverName() === 'sqlite') {
+            DB::unprepared("CREATE TRIGGER progress_pct_range_insert BEFORE INSERT ON progress_reports WHEN NEW.percentage < 0 OR NEW.percentage > 100 BEGIN SELECT RAISE(ABORT, 'progress_pct_range'); END");
+            DB::unprepared("CREATE TRIGGER progress_pct_range_update BEFORE UPDATE OF percentage ON progress_reports WHEN NEW.percentage < 0 OR NEW.percentage > 100 BEGIN SELECT RAISE(ABORT, 'progress_pct_range'); END");
+        } else {
+            DB::statement('ALTER TABLE progress_reports ADD CONSTRAINT progress_pct_range CHECK (percentage BETWEEN 0 AND 100)');
+        }
 
         Schema::create('deadlines', function (Blueprint $table) {         // FR-09
             $table->id();
@@ -40,7 +46,12 @@ return new class extends Migration {
             $table->timestamp('due_at')->index();
             $table->timestamps();
         });
-        DB::statement('ALTER TABLE deadlines ADD CONSTRAINT deadline_target CHECK (course_id IS NOT NULL OR project_id IS NOT NULL)');
+        if (DB::getDriverName() === 'sqlite') {
+            DB::unprepared("CREATE TRIGGER deadline_target_insert BEFORE INSERT ON deadlines WHEN NEW.course_id IS NULL AND NEW.project_id IS NULL BEGIN SELECT RAISE(ABORT, 'deadline_target'); END");
+            DB::unprepared("CREATE TRIGGER deadline_target_update BEFORE UPDATE OF course_id, project_id ON deadlines WHEN NEW.course_id IS NULL AND NEW.project_id IS NULL BEGIN SELECT RAISE(ABORT, 'deadline_target'); END");
+        } else {
+            DB::statement('ALTER TABLE deadlines ADD CONSTRAINT deadline_target CHECK (course_id IS NOT NULL OR project_id IS NOT NULL)');
+        }
 
         Schema::create('evaluations', function (Blueprint $table) {       // FR-10
             $table->id();
