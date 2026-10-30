@@ -1,122 +1,1354 @@
-import { useState } from 'react'
-import heroImg from './assets/hero.png'
-import reactLogo from './assets/react.svg'
-import viteLogo from './assets/vite.svg'
-import './App.css'
+import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react'
+import {
+  Activity,
+  ArrowUpRight,
+  BookOpen,
+  CalendarDays,
+  CheckCircle2,
+  ClipboardList,
+  FileText,
+  GitBranch,
+  GraduationCap,
+  LayoutDashboard,
+  LogOut,
+  Plus,
+  ShieldCheck,
+  Users,
+} from 'lucide-react'
+import { api, apiRequest, downloadSubmission, tokenKey } from '@/lib/api'
+import type {
+  Course,
+  DashboardData,
+  Deadline,
+  Project,
+  ProjectStatus,
+  User,
+} from '@/lib/types'
+import { Avatar, AvatarFallback } from '@/components/ui/avatar'
+import { Badge } from '@/components/ui/badge'
+import { Button } from '@/components/ui/button'
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from '@/components/ui/card'
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog'
+import { Input } from '@/components/ui/input'
+import { Label } from '@/components/ui/label'
+import { Progress } from '@/components/ui/progress'
+import { Separator } from '@/components/ui/separator'
+import { Skeleton } from '@/components/ui/skeleton'
+import { Textarea } from '@/components/ui/textarea'
 
-function App() {
-  const [count, setCount] = useState(0)
+type Page = 'overview' | 'projects' | 'courses' | 'deadlines' | 'users'
+type ProjectAction = 'submit' | 'report' | 'review' | null
+
+const navigation: { id: Page; label: string; icon: typeof LayoutDashboard }[] = [
+  { id: 'overview', label: 'Overview', icon: LayoutDashboard },
+  { id: 'projects', label: 'Projects', icon: ClipboardList },
+  { id: 'courses', label: 'Courses', icon: BookOpen },
+  { id: 'deadlines', label: 'Deadlines', icon: CalendarDays },
+  { id: 'users', label: 'Users', icon: Users },
+]
+
+const statusNames: Record<ProjectStatus, string> = {
+  pending: 'Pending',
+  submitted: 'Submitted',
+  under_review: 'Under review',
+  approved: 'Approved',
+  rejected: 'Needs revision',
+}
+
+function initials(name: string): string {
+  return name
+    .split(' ')
+    .map((part) => part[0])
+    .join('')
+    .slice(0, 2)
+    .toUpperCase()
+}
+
+function studentDetails(user: User): string {
+  return [
+    user.student_id ? `ID ${user.student_id}` : null,
+    user.department,
+    user.section ? `Section ${user.section}` : null,
+    user.intake ? `Intake ${user.intake}` : null,
+  ]
+    .filter(Boolean)
+    .join(' · ')
+}
+
+function localDate(): string {
+  const date = new Date()
+  return new Date(date.getTime() - date.getTimezoneOffset() * 60_000)
+    .toISOString()
+    .slice(0, 10)
+}
+
+function localDateTime(value: string): string {
+  const date = new Date(value)
+  return new Date(date.getTime() - date.getTimezoneOffset() * 60_000)
+    .toISOString()
+    .slice(0, 16)
+}
+
+function formatDate(value: string): string {
+  return new Intl.DateTimeFormat(undefined, {
+    month: 'short',
+    day: 'numeric',
+    year: 'numeric',
+  }).format(new Date(value))
+}
+
+function StatusBadge({ status }: { status: ProjectStatus }) {
+  const colors: Record<ProjectStatus, string> = {
+    pending: 'border-amber-200 bg-amber-50 text-amber-800',
+    submitted: 'border-blue-200 bg-blue-50 text-blue-800',
+    under_review: 'border-violet-200 bg-violet-50 text-violet-800',
+    approved: 'border-emerald-200 bg-emerald-50 text-emerald-800',
+    rejected: 'border-rose-200 bg-rose-50 text-rose-800',
+  }
 
   return (
-    <>
-      <section id="center">
-        <div className="hero">
-          <img src={heroImg} className="base" width="170" height="179" alt="" />
-          <img src={reactLogo} className="framework" alt="React logo" />
-          <img src={viteLogo} className="vite" alt="Vite logo" />
-        </div>
-        <div>
-          <h1>Get started</h1>
-          <p>
-            Edit <code>src/App.tsx</code> and save to test <code>HMR</code>
-          </p>
-        </div>
-        <button
-          type="button"
-          className="counter"
-          onClick={() => setCount((count) => count + 1)}
-        >
-          Count is {count}
-        </button>
-      </section>
-
-      <div className="ticks"></div>
-
-      <section id="next-steps">
-        <div id="docs">
-          <svg className="icon" role="presentation" aria-hidden="true">
-            <use href="/icons.svg#documentation-icon"></use>
-          </svg>
-          <h2>Documentation</h2>
-          <p>Your questions, answered</p>
-          <ul>
-            <li>
-              <a href="https://vite.dev/" target="_blank">
-                <img className="logo" src={viteLogo} alt="" />
-                Explore Vite
-              </a>
-            </li>
-            <li>
-              <a href="https://react.dev/" target="_blank">
-                <img className="button-icon" src={reactLogo} alt="" />
-                Learn more
-              </a>
-            </li>
-          </ul>
-        </div>
-        <div id="social">
-          <svg className="icon" role="presentation" aria-hidden="true">
-            <use href="/icons.svg#social-icon"></use>
-          </svg>
-          <h2>Connect with us</h2>
-          <p>Join the Vite community</p>
-          <ul>
-            <li>
-              <a href="https://github.com/vitejs/vite" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#github-icon"></use>
-                </svg>
-                GitHub
-              </a>
-            </li>
-            <li>
-              <a href="https://chat.vite.dev/" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#discord-icon"></use>
-                </svg>
-                Discord
-              </a>
-            </li>
-            <li>
-              <a href="https://x.com/vite_js" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#x-icon"></use>
-                </svg>
-                X.com
-              </a>
-            </li>
-            <li>
-              <a href="https://bsky.app/profile/vite.dev" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#bluesky-icon"></use>
-                </svg>
-                Bluesky
-              </a>
-            </li>
-          </ul>
-        </div>
-      </section>
-
-      <div className="ticks"></div>
-      <section id="spacer"></section>
-    </>
+    <Badge variant="outline" className={colors[status]}>
+      {statusNames[status]}
+    </Badge>
   )
 }
 
-export default App
+function AuthScreen({
+  onLogin,
+  busy,
+  error,
+}: {
+  onLogin: (login: string, password: string) => Promise<void>
+  busy: boolean
+  error: string | null
+}) {
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    const form = new FormData(event.currentTarget)
+    await onLogin(String(form.get('login')), String(form.get('password')))
+  }
+
+  return (
+    <main className="grid min-h-screen lg:grid-cols-[1fr_0.85fr]">
+      <section className="relative hidden flex-col justify-between overflow-hidden bg-slate-950 p-12 text-white lg:flex">
+        <div className="absolute -right-32 -top-32 size-96 rounded-full bg-blue-500/20 blur-3xl" />
+        <div className="absolute -bottom-48 -left-20 size-[32rem] rounded-full bg-indigo-500/20 blur-3xl" />
+        <div className="relative flex items-center gap-3">
+          <div className="grid size-11 place-items-center rounded-xl bg-white text-slate-950">
+            <GraduationCap className="size-6" />
+          </div>
+          <span className="font-semibold tracking-tight">CPSPT</span>
+        </div>
+        <div className="relative max-w-xl">
+          <Badge className="mb-6 border-white/15 bg-white/10 text-white hover:bg-white/10">
+            Course project workspace
+          </Badge>
+          <h1 className="text-5xl font-semibold leading-tight tracking-tight">
+            Good projects move forward, one milestone at a time.
+          </h1>
+          <p className="mt-5 max-w-lg text-lg leading-8 text-slate-300">
+            Keep proposals, progress updates, supervisor feedback, and deadlines
+            together in one clear place.
+          </p>
+        </div>
+        <p className="relative text-sm text-slate-400">
+          Built for students, supervisors, and course administrators.
+        </p>
+      </section>
+
+      <section className="flex items-center justify-center px-5 py-12">
+        <Card className="w-full max-w-md border-0 shadow-none sm:border sm:shadow-sm">
+          <CardHeader className="space-y-2">
+            <div className="mb-2 grid size-11 place-items-center rounded-xl bg-primary text-primary-foreground lg:hidden">
+              <GraduationCap className="size-6" />
+            </div>
+            <CardTitle className="text-2xl">Sign in to CPSPT</CardTitle>
+            <CardDescription>Use the account credentials provided by your administrator.</CardDescription>
+          </CardHeader>
+          <CardContent>
+            <form className="space-y-4" onSubmit={submit}>
+              <Field label="Username or email" name="login" autoComplete="username" />
+              <Field
+                label="Password"
+                name="password"
+                type="password"
+                autoComplete="current-password"
+              />
+              {error && (
+                <p role="alert" className="rounded-lg bg-destructive/10 p-3 text-sm text-destructive">
+                  {error}
+                </p>
+              )}
+              <Button className="w-full" disabled={busy} type="submit">
+                {busy ? 'Please wait…' : 'Sign in'}
+              </Button>
+            </form>
+            <p className="mt-5 text-center text-xs text-muted-foreground">
+              Need access? Ask your course administrator to create an account.
+            </p>
+          </CardContent>
+        </Card>
+      </section>
+    </main>
+  )
+}
+
+function Field({
+  label,
+  name,
+  type = 'text',
+  ...props
+}: React.ComponentProps<typeof Input> & { label: string }) {
+  return (
+    <div className="space-y-2">
+      <Label htmlFor={name}>{label}</Label>
+      <Input id={name} name={name} type={type} required {...props} />
+    </div>
+  )
+}
+
+function ProjectCard({
+  project,
+  role,
+  onAction,
+  onEdit,
+  onDownload,
+}: {
+  project: Project
+  role: User['role']
+  onAction: (project: Project, action: Exclude<ProjectAction, null>) => void
+  onEdit: (project: Project) => void
+  onDownload: (id: number, storedPath: string) => void
+}) {
+  const canSubmit = role === 'student' && ['pending', 'rejected'].includes(project.status)
+  const canEdit = role === 'student' && ['pending', 'rejected'].includes(project.status)
+  const canReport = role === 'student'
+  const canReview =
+    (role === 'supervisor' || role === 'admin') &&
+    ['submitted', 'under_review'].includes(project.status)
+  const latestSubmission = project.submissions?.[0]
+  const latestDocumentPath = latestSubmission?.document_path
+  const sourceUrl = latestSubmission?.source_url || project.github_url
+
+  return (
+    <Card className="h-full">
+      <CardHeader className="pb-3">
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div className="min-w-0">
+            <CardDescription>
+              {project.course.code} · {project.course.title}
+            </CardDescription>
+            <CardTitle className="mt-2 text-lg">{project.title}</CardTitle>
+          </div>
+          <StatusBadge status={project.status} />
+        </div>
+      </CardHeader>
+      <CardContent className="space-y-4">
+        <p className="line-clamp-2 min-h-10 text-sm text-muted-foreground">
+          {project.description}
+        </p>
+        <div className="space-y-2">
+          <div className="flex justify-between text-xs text-muted-foreground">
+            <span>Project progress</span>
+            <span>{project.completion}%</span>
+          </div>
+          <Progress value={project.completion} aria-label={`${project.completion}% complete`} />
+        </div>
+        {project.evaluations?.length ? (
+          <div className="space-y-2 rounded-lg bg-muted/60 p-3">
+            <p className="text-xs font-medium">Supervisor feedback</p>
+            {project.evaluations.slice(0, 2).map((evaluation) => (
+              <div key={evaluation.id} className="text-xs text-muted-foreground">
+                <p className="line-clamp-2">{evaluation.comments}</p>
+                {evaluation.score !== null && <p className="mt-1 font-medium text-foreground">Score: {evaluation.score}</p>}
+              </div>
+            ))}
+          </div>
+        ) : null}
+        {project.progress_reports?.length ? (
+          <div className="space-y-1">
+            <p className="text-xs font-medium">Recent progress reports</p>
+            {project.progress_reports.slice(0, 2).map((report) => (
+              <p key={report.id} className="line-clamp-2 text-xs text-muted-foreground">
+                {formatDate(report.report_date)} · {report.percentage}% · {report.notes}
+              </p>
+            ))}
+          </div>
+        ) : null}
+        <div className="flex flex-wrap items-center gap-2">
+          {sourceUrl && (
+            <Button asChild size="sm" variant="outline">
+              <a href={sourceUrl} target="_blank" rel="noreferrer">
+                <GitBranch /> Repository
+                <ArrowUpRight />
+              </a>
+            </Button>
+          )}
+          {canSubmit && (
+            <Button size="sm" onClick={() => onAction(project, 'submit')}>
+              Submit work
+            </Button>
+          )}
+          {canEdit && (
+            <Button size="sm" variant="outline" onClick={() => onEdit(project)}>
+              Edit details
+            </Button>
+          )}
+          {canReport && (
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={() => onAction(project, 'report')}
+            >
+              Update progress
+            </Button>
+          )}
+          {canReview && (
+            <Button size="sm" onClick={() => onAction(project, 'review')}>
+              Review project
+            </Button>
+          )}
+          {latestSubmission && latestDocumentPath && (
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={() => onDownload(latestSubmission.id, latestDocumentPath)}
+            >
+              <FileText /> Download submission
+            </Button>
+          )}
+        </div>
+        <Separator />
+        <div className="flex items-center justify-between gap-2 text-xs text-muted-foreground">
+          <span>{project.owner.name}</span>
+          <span>Updated {formatDate(project.updated_at)}</span>
+        </div>
+      </CardContent>
+    </Card>
+  )
+}
+
+function SummaryCard({
+  title,
+  value,
+  detail,
+  icon: Icon,
+}: {
+  title: string
+  value: number | string
+  detail: string
+  icon: typeof Activity
+}) {
+  return (
+    <Card>
+      <CardContent className="flex items-start justify-between p-5">
+        <div>
+          <p className="text-sm font-medium text-muted-foreground">{title}</p>
+          <p className="mt-2 text-3xl font-semibold tracking-tight">{value}</p>
+          <p className="mt-1 text-xs text-muted-foreground">{detail}</p>
+        </div>
+        <div className="grid size-10 place-items-center rounded-lg bg-muted text-muted-foreground">
+          <Icon className="size-5" />
+        </div>
+      </CardContent>
+    </Card>
+  )
+}
+
+export default function App() {
+  const [user, setUser] = useState<User | null>(null)
+  const [token, setToken] = useState(() => sessionStorage.getItem(tokenKey))
+  const [authBusy, setAuthBusy] = useState(false)
+  const [authError, setAuthError] = useState<string | null>(null)
+  const [notice, setNotice] = useState<string | null>(null)
+  const [page, setPage] = useState<Page>('overview')
+  const [workspaceLoading, setWorkspaceLoading] = useState(() => Boolean(sessionStorage.getItem(tokenKey)))
+  const [dashboard, setDashboard] = useState<DashboardData | null>(null)
+  const [projects, setProjects] = useState<Project[]>([])
+  const [courses, setCourses] = useState<Course[]>([])
+  const [deadlines, setDeadlines] = useState<Deadline[]>([])
+  const [staffUsers, setStaffUsers] = useState<User[]>([])
+  const [accountDialogOpen, setAccountDialogOpen] = useState(false)
+  const [newAccountRole, setNewAccountRole] = useState<'student' | 'supervisor'>('student')
+  const [projectDialogOpen, setProjectDialogOpen] = useState(false)
+  const [editingProject, setEditingProject] = useState<Project | null>(null)
+  const [courseDialogOpen, setCourseDialogOpen] = useState(false)
+  const [editingCourse, setEditingCourse] = useState<Course | null>(null)
+  const [deadlineDialogOpen, setDeadlineDialogOpen] = useState(false)
+  const [editingDeadline, setEditingDeadline] = useState<Deadline | null>(null)
+  const [deadlineTargetType, setDeadlineTargetType] = useState<'course' | 'project'>('course')
+  const [assignmentDialogOpen, setAssignmentDialogOpen] = useState(false)
+  const [projectAction, setProjectAction] = useState<ProjectAction>(null)
+  const [selectedProject, setSelectedProject] = useState<Project | null>(null)
+  const [reviewStatus, setReviewStatus] = useState<ProjectStatus>('under_review')
+  const [selectedCourse, setSelectedCourse] = useState<Course | null>(null)
+  const [saving, setSaving] = useState(false)
+
+  useEffect(() => {
+    if (!token) {
+      return
+    }
+
+    let active = true
+    api.me()
+      .then(({ user: currentUser }) => {
+        if (active) setUser(currentUser)
+      })
+      .catch(() => {
+        sessionStorage.removeItem(tokenKey)
+        if (active) {
+          setToken(null)
+          setAuthError('Your session expired. Please sign in again.')
+        }
+      })
+
+    return () => {
+      active = false
+    }
+  }, [token])
+
+  const loadWorkspace = useCallback(async () => {
+    if (!user) return
+    setWorkspaceLoading(true)
+    try {
+      const [dashboardData, projectData, courseData, deadlineData] =
+        await Promise.all([
+          api.dashboard(),
+          api.projects(),
+          api.courses(),
+          api.deadlines(),
+        ])
+      setDashboard(dashboardData)
+      setProjects(projectData.projects)
+      setCourses(courseData.courses)
+      setDeadlines(deadlineData.deadlines)
+      if (user.role === 'admin') {
+        const users = await api.users()
+        setStaffUsers(users.users)
+      }
+    } catch (error) {
+      setNotice(error instanceof Error ? error.message : 'Could not load workspace data.')
+    } finally {
+      setWorkspaceLoading(false)
+    }
+  }, [user])
+
+  useEffect(() => {
+    void Promise.resolve().then(loadWorkspace)
+  }, [loadWorkspace])
+
+  async function authenticate(action: () => Promise<{ token: string; user: User }>) {
+    setAuthBusy(true)
+    setAuthError(null)
+    try {
+      const result = await action()
+      sessionStorage.setItem(tokenKey, result.token)
+      setWorkspaceLoading(true)
+      setToken(result.token)
+      setUser(result.user)
+    } catch (error) {
+      setAuthError(error instanceof Error ? error.message : 'Unable to authenticate.')
+    } finally {
+      setAuthBusy(false)
+    }
+  }
+
+  async function logout() {
+    try {
+      await api.logout()
+    } catch (error) {
+      setNotice(error instanceof Error ? error.message : 'Could not revoke the current session.')
+    } finally {
+      sessionStorage.removeItem(tokenKey)
+      setToken(null)
+      setUser(null)
+      setDashboard(null)
+    }
+  }
+
+  async function runAction(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    if (!selectedProject || !projectAction) return
+    setSaving(true)
+    setNotice(null)
+    const form = new FormData(event.currentTarget)
+
+    try {
+      if (projectAction === 'submit') {
+        await apiRequest(`/projects/${selectedProject.id}/submissions`, {
+          method: 'POST',
+          body: form,
+        })
+      } else if (projectAction === 'report') {
+        await apiRequest(`/projects/${selectedProject.id}/reports`, {
+          method: 'POST',
+          body: {
+            percentage: Number(form.get('percentage')),
+            notes: String(form.get('notes')),
+            report_date: String(form.get('report_date')),
+          },
+        })
+      } else {
+        await apiRequest(`/projects/${selectedProject.id}/review`, {
+          method: 'POST',
+          body: {
+            status: reviewStatus,
+            comments: String(form.get('comments')),
+            score: form.get('score') ? Number(form.get('score')) : undefined,
+          },
+        })
+      }
+      setProjectAction(null)
+      setSelectedProject(null)
+      setNotice('Project update saved.')
+      await loadWorkspace()
+    } catch (error) {
+      setNotice(error instanceof Error ? error.message : 'Could not save project update.')
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  async function createProject(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    const form = new FormData(event.currentTarget)
+    setSaving(true)
+    try {
+      await apiRequest(editingProject ? `/projects/${editingProject.id}` : '/projects', {
+        method: editingProject ? 'PUT' : 'POST',
+        body: {
+          course_id: Number(form.get('course_id')),
+          title: String(form.get('title')),
+          description: String(form.get('description')),
+          github_url: form.get('github_url') || null,
+        },
+      })
+      setProjectDialogOpen(false)
+      setEditingProject(null)
+      setNotice(editingProject ? 'Project details updated.' : 'Project created.')
+      await loadWorkspace()
+    } catch (error) {
+      setNotice(error instanceof Error ? error.message : 'Could not create project.')
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  async function createCourse(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    const form = new FormData(event.currentTarget)
+    setSaving(true)
+    try {
+      await apiRequest(editingCourse ? `/courses/${editingCourse.id}` : '/courses', {
+        method: editingCourse ? 'PUT' : 'POST',
+        body: {
+          code: String(form.get('code')),
+          title: String(form.get('title')),
+          section: String(form.get('section')) || null,
+          description: String(form.get('description')) || null,
+        },
+      })
+      setCourseDialogOpen(false)
+      setEditingCourse(null)
+      setNotice(editingCourse ? 'Course updated.' : 'Course created.')
+      await loadWorkspace()
+    } catch (error) {
+      setNotice(error instanceof Error ? error.message : 'Could not create course.')
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  async function assignUser(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    if (!selectedCourse) return
+    const form = new FormData(event.currentTarget)
+    const userId = Number(form.get('user_id'))
+    setSaving(true)
+    try {
+      const selectedUser = staffUsers.find((item) => item.id === userId)
+      if (!selectedUser || selectedUser.role === 'admin') {
+        throw new Error('Select a valid student or supervisor account.')
+      }
+      await apiRequest(`/courses/${selectedCourse.id}/users/${userId}`, {
+        method: 'PUT',
+        body: { role: selectedUser.role },
+      })
+      setAssignmentDialogOpen(false)
+      setNotice('Course assignment saved.')
+      await loadWorkspace()
+    } catch (error) {
+      setNotice(error instanceof Error ? error.message : 'Could not assign user.')
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  async function createAccount(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    const form = new FormData(event.currentTarget)
+    const account = {
+      name: String(form.get('name')),
+      username: String(form.get('username')),
+      email: String(form.get('email')),
+      password: String(form.get('password')),
+      password_confirmation: String(form.get('password_confirmation')),
+      role: newAccountRole,
+      ...(newAccountRole === 'student' && {
+        student_id: String(form.get('student_id')),
+        department: String(form.get('department')),
+        section: String(form.get('section')),
+        intake: String(form.get('intake')),
+      }),
+    }
+    setSaving(true)
+    try {
+      await apiRequest('/users', { method: 'POST', body: account })
+      setAccountDialogOpen(false)
+      setNotice('Account created. Share the sign-in credentials securely.')
+      await loadWorkspace()
+    } catch (error) {
+      setNotice(error instanceof Error ? error.message : 'Could not create account.')
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  async function createDeadline(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    const form = new FormData(event.currentTarget)
+    const targetType = String(form.get('target_type'))
+    setSaving(true)
+    try {
+      await apiRequest(editingDeadline ? `/deadlines/${editingDeadline.id}` : '/deadlines', {
+        method: editingDeadline ? 'PUT' : 'POST',
+        body: editingDeadline ? {
+          title: String(form.get('title')),
+          due_at: String(form.get('due_at')),
+        } : {
+          title: String(form.get('title')),
+          due_at: String(form.get('due_at')),
+          [targetType === 'course' ? 'course_id' : 'project_id']: Number(form.get('target_id')),
+        },
+      })
+      setDeadlineDialogOpen(false)
+      setEditingDeadline(null)
+      setNotice(editingDeadline ? 'Deadline updated.' : 'Deadline created.')
+      await loadWorkspace()
+    } catch (error) {
+      setNotice(error instanceof Error ? error.message : 'Could not create deadline.')
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  async function saveSubmissionDownload(id: number, storedPath: string) {
+    try {
+      await downloadSubmission(id, storedPath)
+    } catch (error) {
+      setNotice(error instanceof Error ? error.message : 'The submission could not be downloaded.')
+    }
+  }
+
+  function editDeadline(deadline: Deadline) {
+    setEditingDeadline(deadline)
+    setDeadlineTargetType(deadline.course ? 'course' : 'project')
+    setDeadlineDialogOpen(true)
+  }
+
+  const summary = dashboard?.summary
+  const visibleProjects = useMemo(() => projects, [projects])
+
+  if (!user) {
+    if (token && workspaceLoading) {
+      return (
+        <main className="mx-auto flex min-h-screen max-w-5xl flex-col gap-5 p-8">
+          <Skeleton className="h-10 w-48" />
+          <Skeleton className="h-56 w-full" />
+        </main>
+      )
+    }
+
+    return (
+      <AuthScreen
+        busy={authBusy}
+        error={authError}
+        onLogin={(login, password) =>
+          authenticate(() => api.login(login, password))
+        }
+      />
+    )
+  }
+
+  const roleLabel = {
+    student: 'Student workspace',
+    supervisor: 'Supervisor workspace',
+    admin: 'Administrator workspace',
+  }[user.role]
+  const canManage = user.role !== 'student'
+  const visibleNavigation = user.role === 'admin'
+    ? navigation
+    : navigation.filter((item) => item.id !== 'users')
+
+  return (
+    <div className="min-h-screen bg-muted/30">
+      <aside className="fixed inset-y-0 left-0 z-20 hidden w-64 flex-col border-r bg-background px-4 py-6 lg:flex">
+        <a href="#" className="flex items-center gap-3 px-2">
+          <div className="grid size-10 place-items-center rounded-xl bg-primary text-primary-foreground">
+            <GraduationCap className="size-5" />
+          </div>
+          <div>
+            <p className="font-semibold tracking-tight">CPSPT</p>
+            <p className="text-xs text-muted-foreground">Project tracker</p>
+          </div>
+        </a>
+        <div className="mt-10 space-y-1">
+          <p className="px-3 pb-2 text-xs font-medium uppercase tracking-wide text-muted-foreground">
+            Workspace
+          </p>
+          {visibleNavigation.map(({ id, label, icon: Icon }) => (
+            <button
+              key={id}
+              onClick={() => setPage(id)}
+              className={`flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left text-sm font-medium transition-colors ${page === id ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:bg-muted hover:text-foreground'}`}
+            >
+              <Icon className="size-4" />
+              {label}
+              {id === 'projects' && projects.length > 0 && (
+                <span className="ml-auto text-xs opacity-70">{projects.length}</span>
+              )}
+            </button>
+          ))}
+        </div>
+        <div className="mt-auto rounded-xl border bg-muted/50 p-4">
+          <div className="flex items-center gap-2 text-sm font-medium">
+            <ShieldCheck className="size-4 text-emerald-600" />
+            Private workspace
+          </div>
+          <p className="mt-2 text-xs leading-5 text-muted-foreground">
+            Your project records are scoped to your role and course assignments.
+          </p>
+        </div>
+      </aside>
+
+      <div className="lg:pl-64">
+        <header className="sticky top-0 z-10 flex min-h-16 items-center justify-between border-b bg-background/95 px-4 backdrop-blur sm:px-8">
+          <div className="flex items-center gap-3">
+            <div className="grid size-9 place-items-center rounded-lg bg-primary text-primary-foreground lg:hidden">
+              <GraduationCap className="size-5" />
+            </div>
+            <div>
+              <p className="text-sm font-semibold">{roleLabel}</p>
+              <p className="hidden text-xs text-muted-foreground sm:block">
+                Course Project Submission &amp; Progress Tracker
+              </p>
+            </div>
+          </div>
+          <div className="flex items-center gap-3">
+            <div className="hidden text-right sm:block">
+              <p className="text-sm font-medium">{user.name}</p>
+              <p className="text-xs text-muted-foreground">
+                {user.role === 'student' ? studentDetails(user) : user.role}
+              </p>
+            </div>
+            <Avatar className="size-9">
+              <AvatarFallback>{initials(user.name)}</AvatarFallback>
+            </Avatar>
+            <Button
+              aria-label="Sign out"
+              onClick={() => void logout()}
+              size="icon"
+              variant="ghost"
+            >
+              <LogOut />
+            </Button>
+          </div>
+        </header>
+
+        <nav className="flex gap-1 overflow-x-auto border-b bg-background px-4 py-2 lg:hidden">
+          {visibleNavigation.map(({ id, label, icon: Icon }) => (
+            <Button
+              key={id}
+              size="sm"
+              variant={page === id ? 'secondary' : 'ghost'}
+              onClick={() => setPage(id)}
+            >
+              <Icon />
+              {label}
+            </Button>
+          ))}
+        </nav>
+
+        <main className="mx-auto max-w-7xl space-y-6 p-4 sm:p-8">
+          {notice && (
+            <div
+              role="status"
+              className="flex items-center justify-between rounded-lg border bg-background px-4 py-3 text-sm"
+            >
+              {notice}
+              <Button aria-label="Dismiss message" size="icon-xs" variant="ghost" onClick={() => setNotice(null)}>
+                ×
+              </Button>
+            </div>
+          )}
+
+          {page === 'overview' && (
+            <>
+              <div className="flex flex-wrap items-end justify-between gap-4">
+                <div>
+                  <p className="text-sm text-muted-foreground">Your workspace</p>
+                  <h1 className="mt-1 text-3xl font-semibold tracking-tight">
+                    Welcome back, {user.name.split(' ')[0]}
+                  </h1>
+                  <p className="mt-2 text-sm text-muted-foreground">
+                    Here’s what’s happening with your projects today.
+                  </p>
+                  {user.role === 'student' && (
+                    <p className="mt-2 text-xs text-muted-foreground">{studentDetails(user)}</p>
+                  )}
+                </div>
+                {user.role === 'student' && (
+                  <Button onClick={() => {
+                    setEditingProject(null)
+                    setProjectDialogOpen(true)
+                  }}>
+                    <Plus />
+                    New project
+                  </Button>
+                )}
+              </div>
+              <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+                <SummaryCard title="Projects" value={summary?.projects ?? 0} detail="In your workspace" icon={ClipboardList} />
+                <SummaryCard title="In review" value={summary?.under_review ?? 0} detail="Awaiting feedback" icon={Activity} />
+                <SummaryCard title="Approved" value={summary?.approved ?? 0} detail="Completed review" icon={CheckCircle2} />
+                <SummaryCard title="Avg. progress" value={`${summary?.average_completion ?? 0}%`} detail="Across visible projects" icon={GraduationCap} />
+              </div>
+              <div className="grid gap-6 xl:grid-cols-[1.5fr_1fr]">
+                <section className="space-y-4">
+                  <div className="flex items-center justify-between">
+                    <div>
+                      <h2 className="text-lg font-semibold">Recent projects</h2>
+                      <p className="text-sm text-muted-foreground">Latest activity across your workspace.</p>
+                    </div>
+                    <Button variant="ghost" onClick={() => setPage('projects')}>All projects</Button>
+                  </div>
+                  {workspaceLoading ? (
+                    <Skeleton className="h-72 w-full" />
+                  ) : dashboard?.projects.length ? (
+                    <div className="grid gap-4 md:grid-cols-2">
+                      {dashboard.projects.slice(0, 4).map((project) => (
+                        <ProjectCard key={project.id} project={project} role={user.role} onEdit={(item) => {
+                          setEditingProject(item)
+                          setProjectDialogOpen(true)
+                        }} onDownload={(id, path) => void saveSubmissionDownload(id, path)} onAction={(item, action) => {
+                          setSelectedProject(item)
+                          setProjectAction(action)
+                          if (action === 'review') setReviewStatus(item.status === 'submitted' ? 'under_review' : 'approved')
+                        }} />
+                      ))}
+                    </div>
+                  ) : (
+                    <EmptyState title="No projects yet" description="Create a project to start tracking your work." />
+                  )}
+                </section>
+                <section className="space-y-4">
+                  <div>
+                    <h2 className="text-lg font-semibold">Upcoming deadlines</h2>
+                    <p className="text-sm text-muted-foreground">Stay ahead of your next milestone.</p>
+                  </div>
+                  <DeadlineList
+                    deadlines={dashboard?.deadlines ?? []}
+                    canManage={canManage}
+                    onEdit={editDeadline}
+                  />
+                  <Card>
+                    <CardContent className="flex items-start gap-3 p-5">
+                      <div className="grid size-9 shrink-0 place-items-center rounded-lg bg-blue-50 text-blue-700">
+                        <FileText className="size-4" />
+                      </div>
+                      <div>
+                        <p className="text-sm font-medium">Keep your progress current</p>
+                        <p className="mt-1 text-xs leading-5 text-muted-foreground">
+                          Add dated reports so supervisors can follow your project milestones.
+                        </p>
+                      </div>
+                    </CardContent>
+                  </Card>
+                </section>
+              </div>
+            </>
+          )}
+
+          {page === 'projects' && (
+            <>
+              <PageHeading
+                eyebrow="Project workspace"
+                title="Projects"
+                description="Track submissions, progress, and supervisor feedback."
+                action={user.role === 'student' ? (
+                  <Button onClick={() => {
+                    setEditingProject(null)
+                    setProjectDialogOpen(true)
+                  }}><Plus /> New project</Button>
+                ) : undefined}
+              />
+              {workspaceLoading ? (
+                <Skeleton className="h-80 w-full" />
+              ) : visibleProjects.length ? (
+                <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+                  {visibleProjects.map((project) => (
+                    <ProjectCard key={project.id} project={project} role={user.role} onEdit={(item) => {
+                      setEditingProject(item)
+                      setProjectDialogOpen(true)
+                    }} onDownload={(id, path) => void saveSubmissionDownload(id, path)} onAction={(item, action) => {
+                      setSelectedProject(item)
+                      setProjectAction(action)
+                      if (action === 'review') setReviewStatus(item.status === 'submitted' ? 'under_review' : 'approved')
+                    }} />
+                  ))}
+                </div>
+              ) : (
+                <EmptyState title="No projects to show" description="Projects will appear here when they are created or assigned to you." />
+              )}
+            </>
+          )}
+
+          {page === 'courses' && (
+            <>
+              <PageHeading
+                eyebrow="Course directory"
+                title="Courses"
+                description="View enrolled students, assigned supervisors, and course activity."
+                action={user.role === 'admin' ? <Button onClick={() => {
+                  setEditingCourse(null)
+                  setCourseDialogOpen(true)
+                }}><Plus /> Add course</Button> : undefined}
+              />
+              {workspaceLoading ? (
+                <Skeleton className="h-80 w-full" />
+              ) : courses.length ? (
+                <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+                  {courses.map((course) => (
+                    <Card key={course.id}>
+                      <CardHeader>
+                        <div className="flex items-start justify-between gap-2">
+                          <div>
+                            <CardDescription>{course.code}{course.section ? ` · Section ${course.section}` : ''}</CardDescription>
+                            <CardTitle className="mt-2 text-lg">{course.title}</CardTitle>
+                          </div>
+                          <Badge variant="secondary">{course.projects_count ?? 0} projects</Badge>
+                        </div>
+                      </CardHeader>
+                      <CardContent className="space-y-4">
+                        {course.description && <p className="text-sm text-muted-foreground">{course.description}</p>}
+                        <div className="space-y-2 text-sm">
+                          <p className="flex items-center gap-2 font-medium"><Users className="size-4 text-muted-foreground" /> Students</p>
+                          <p className="text-muted-foreground">{course.students?.map((student) => `${student.name} (${studentDetails(student)})`).join(', ') || 'No students assigned'}</p>
+                        </div>
+                        <div className="space-y-2 text-sm">
+                          <p className="flex items-center gap-2 font-medium"><ShieldCheck className="size-4 text-muted-foreground" /> Supervisors</p>
+                          <p className="text-muted-foreground">{course.supervisors?.map((supervisor) => supervisor.name).join(', ') || 'No supervisors assigned'}</p>
+                        </div>
+                        {user.role === 'admin' && (
+                          <Button variant="outline" size="sm" onClick={() => {
+                            setEditingCourse(course)
+                            setCourseDialogOpen(true)
+                          }}>
+                            Edit course
+                          </Button>
+                        )}
+                        {user.role === 'admin' && (
+                          <Button variant="outline" size="sm" onClick={() => {
+                            setSelectedCourse(course)
+                            setAssignmentDialogOpen(true)
+                          }}>
+                            <Users /> Assign course member
+                          </Button>
+                        )}
+                      </CardContent>
+                    </Card>
+                  ))}
+                </div>
+              ) : (
+                <EmptyState title="No courses yet" description="Course enrollments will appear here." />
+              )}
+            </>
+          )}
+
+          {page === 'deadlines' && (
+            <>
+              <PageHeading
+                eyebrow="Milestones"
+                title="Deadlines"
+                description="See course and project due dates in one place."
+                action={canManage ? <Button onClick={() => {
+                  setEditingDeadline(null)
+                  setDeadlineTargetType('course')
+                  setDeadlineDialogOpen(true)
+                }}><Plus /> Add deadline</Button> : undefined}
+              />
+              {workspaceLoading ? (
+                <Skeleton className="h-80 w-full" />
+              ) : deadlines.length ? (
+                <DeadlineList deadlines={deadlines} expanded canManage={canManage} onEdit={editDeadline} />
+              ) : (
+                <EmptyState title="No deadlines scheduled" description="New course or project due dates will show up here." />
+              )}
+            </>
+          )}
+
+          {page === 'users' && user.role === 'admin' && (
+            <>
+              <PageHeading
+                eyebrow="Account administration"
+                title="Users"
+                description="Create student and supervisor accounts, then assign them to courses."
+                action={<Button onClick={() => {
+                  setNewAccountRole('student')
+                  setAccountDialogOpen(true)
+                }}><Plus /> Add account</Button>}
+              />
+              {workspaceLoading ? (
+                <Skeleton className="h-80 w-full" />
+              ) : staffUsers.some((item) => item.role !== 'admin') ? (
+                <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+                  {staffUsers.filter((item) => item.role !== 'admin').map((item) => (
+                    <Card key={item.id}>
+                      <CardContent className="flex items-start gap-3 p-5">
+                        <Avatar>
+                          <AvatarFallback>{initials(item.name)}</AvatarFallback>
+                        </Avatar>
+                        <div className="min-w-0">
+                          <p className="font-medium">{item.name}</p>
+                          <p className="mt-1 truncate text-sm text-muted-foreground">@{item.username}</p>
+                          <p className="mt-2 text-xs text-muted-foreground">
+                            {item.role === 'student' ? studentDetails(item) : 'Supervisor'}
+                          </p>
+                          <Badge className="mt-3" variant="secondary">{item.role}</Badge>
+                        </div>
+                      </CardContent>
+                    </Card>
+                  ))}
+                </div>
+              ) : (
+                <EmptyState title="No accounts yet" description="Create student or supervisor accounts to get started." />
+              )}
+            </>
+          )}
+        </main>
+      </div>
+
+      <Dialog open={projectDialogOpen} onOpenChange={(open) => {
+        setProjectDialogOpen(open)
+        if (!open) setEditingProject(null)
+      }}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>{editingProject ? 'Edit project details' : 'Start a project'}</DialogTitle>
+            <DialogDescription>{editingProject ? 'Update your project before it is under review.' : 'Create a project record for an enrolled course.'}</DialogDescription>
+          </DialogHeader>
+          <form className="space-y-4" onSubmit={createProject}>
+            <div className="space-y-2">
+              <Label htmlFor="course_id">Course</Label>
+              <select id="course_id" name="course_id" required defaultValue={editingProject?.course.id} className="h-9 w-full rounded-md border bg-background px-3 text-sm">
+                {courses.map((course) => <option key={course.id} value={course.id}>{course.code} — {course.title}</option>)}
+              </select>
+            </div>
+            <Field label="Project title" name="title" defaultValue={editingProject?.title} />
+            <div className="space-y-2">
+              <Label htmlFor="description">Description</Label>
+              <Textarea id="description" name="description" required maxLength={10000} defaultValue={editingProject?.description} />
+            </div>
+            <Field label="GitHub repository (optional)" name="github_url" type="url" placeholder="https://github.com/owner/repository" defaultValue={editingProject?.github_url ?? ''} />
+            <Button className="w-full" disabled={saving || courses.length === 0} type="submit">
+              {saving ? 'Saving…' : editingProject ? 'Save changes' : 'Create project'}
+            </Button>
+          </form>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={projectAction !== null} onOpenChange={(open) => {
+        if (!open) {
+          setProjectAction(null)
+          setSelectedProject(null)
+        }
+      }}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>
+              {projectAction === 'submit' ? 'Submit project work' : projectAction === 'report' ? 'Update project progress' : 'Review project'}
+            </DialogTitle>
+            <DialogDescription>{selectedProject?.title}</DialogDescription>
+          </DialogHeader>
+          <form className="space-y-4" onSubmit={runAction}>
+            {projectAction === 'submit' && (
+              <>
+                <div className="space-y-2">
+                  <Label htmlFor="submission_type">Submission type</Label>
+                  <select id="submission_type" name="type" className="h-9 w-full rounded-md border bg-background px-3 text-sm">
+                    <option value="proposal">Proposal</option>
+                    <option value="final">Final project</option>
+                    <option value="other">Other</option>
+                  </select>
+                </div>
+                <Field label="Source or repository URL" name="source_url" type="url" placeholder="https://github.com/owner/repository" />
+                <div className="space-y-2">
+                  <Label htmlFor="document">Project document (PDF, DOC, ZIP, or TXT; up to 10 MB)</Label>
+                  <Input id="document" name="document" type="file" accept=".pdf,.doc,.docx,.zip,.txt" />
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="submission_notes">Notes</Label>
+                  <Textarea id="submission_notes" name="notes" />
+                </div>
+              </>
+            )}
+            {projectAction === 'report' && (
+              <>
+                <Field label="Completion percentage" name="percentage" type="number" min={0} max={100} defaultValue={selectedProject?.completion ?? 0} />
+                <div className="space-y-2">
+                  <Label htmlFor="report_date">Report date</Label>
+                  <Input id="report_date" name="report_date" type="date" defaultValue={localDate()} required />
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="report_notes">Progress notes</Label>
+                  <Textarea id="report_notes" name="notes" required maxLength={5000} />
+                </div>
+              </>
+            )}
+            {projectAction === 'review' && (
+              <>
+                <div className="space-y-2">
+                  <Label htmlFor="review_status">Decision</Label>
+                  <select
+                    id="review_status"
+                    value={reviewStatus}
+                    onChange={(event) => setReviewStatus(event.target.value as ProjectStatus)}
+                    className="h-9 w-full rounded-md border bg-background px-3 text-sm"
+                  >
+                    {selectedProject?.status === 'submitted' && <option value="under_review">Move to under review</option>}
+                    <option value="approved">Approve</option>
+                    <option value="rejected">Request revision</option>
+                  </select>
+                </div>
+                <Field label="Score (optional, 0–100)" name="score" type="number" min={0} max={100} step="0.01" />
+                <div className="space-y-2">
+                  <Label htmlFor="comments">Feedback</Label>
+                  <Textarea id="comments" name="comments" maxLength={10000} />
+                </div>
+              </>
+            )}
+            <Button className="w-full" disabled={saving} type="submit">
+              {saving ? 'Saving…' : projectAction === 'submit' ? 'Submit work' : projectAction === 'report' ? 'Save progress report' : 'Save review'}
+            </Button>
+          </form>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={courseDialogOpen} onOpenChange={(open) => {
+        setCourseDialogOpen(open)
+        if (!open) setEditingCourse(null)
+      }}>
+        <DialogContent>
+          <DialogHeader><DialogTitle>{editingCourse ? 'Edit course' : 'Add a course'}</DialogTitle><DialogDescription>Set up a course in the tracker.</DialogDescription></DialogHeader>
+          <form className="space-y-4" onSubmit={createCourse}>
+            <Field label="Course code" name="code" placeholder="CSE-474" defaultValue={editingCourse?.code} />
+            <Field label="Course title" name="title" defaultValue={editingCourse?.title} />
+            <Field label="Section (optional)" name="section" defaultValue={editingCourse?.section ?? ''} />
+            <div className="space-y-2"><Label htmlFor="course_description">Description</Label><Textarea id="course_description" name="description" defaultValue={editingCourse?.description ?? ''} /></div>
+            <Button className="w-full" disabled={saving} type="submit">{saving ? 'Saving…' : editingCourse ? 'Save course' : 'Create course'}</Button>
+          </form>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={accountDialogOpen} onOpenChange={setAccountDialogOpen}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Create an account</DialogTitle>
+            <DialogDescription>Create a student or supervisor login and share the credentials privately.</DialogDescription>
+          </DialogHeader>
+          <form className="space-y-4" onSubmit={createAccount}>
+            <Field label="Full name" name="name" autoComplete="name" />
+            <Field label="Username" name="username" autoComplete="username" />
+            <Field label="Email" name="email" type="email" autoComplete="email" />
+            <div className="space-y-2">
+              <Label htmlFor="account_role">Account role</Label>
+              <select
+                id="account_role"
+                value={newAccountRole}
+                onChange={(event) => setNewAccountRole(event.target.value as 'student' | 'supervisor')}
+                className="h-9 w-full rounded-md border bg-background px-3 text-sm"
+              >
+                <option value="student">Student</option>
+                <option value="supervisor">Supervisor</option>
+              </select>
+            </div>
+            {newAccountRole === 'student' && (
+              <>
+                <Field label="Student ID" name="student_id" placeholder="e.g. 20230000001" />
+                <Field label="Department" name="department" placeholder="e.g. Computer Science and Engineering" />
+                <div className="grid grid-cols-2 gap-3">
+                  <Field label="Section" name="section" placeholder="e.g. 03" />
+                  <Field label="Intake" name="intake" placeholder="e.g. 45" />
+                </div>
+              </>
+            )}
+            <Field label="Temporary password" name="password" type="password" autoComplete="new-password" />
+            <Field label="Confirm password" name="password_confirmation" type="password" autoComplete="new-password" />
+            <Button className="w-full" disabled={saving} type="submit">{saving ? 'Creating…' : 'Create account'}</Button>
+          </form>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={assignmentDialogOpen} onOpenChange={setAssignmentDialogOpen}>
+        <DialogContent>
+          <DialogHeader><DialogTitle>Assign a course member</DialogTitle><DialogDescription>{selectedCourse?.code} · Select a student or supervisor.</DialogDescription></DialogHeader>
+          <form className="space-y-4" onSubmit={assignUser}>
+            <div className="space-y-2">
+              <Label htmlFor="user_id">User</Label>
+              <select id="user_id" name="user_id" required className="h-9 w-full rounded-md border bg-background px-3 text-sm">
+                {staffUsers.filter((item) => item.role !== 'admin').map((item) => (
+                  <option key={item.id} value={item.id}>
+                    {item.name} · {studentDetails(item) || item.username} · {item.role}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <Button className="w-full" disabled={saving || staffUsers.length === 0} type="submit">{saving ? 'Saving…' : 'Save assignment'}</Button>
+          </form>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={deadlineDialogOpen} onOpenChange={(open) => {
+        setDeadlineDialogOpen(open)
+        if (!open) setEditingDeadline(null)
+      }}>
+        <DialogContent>
+          <DialogHeader><DialogTitle>{editingDeadline ? 'Edit deadline' : 'Add a deadline'}</DialogTitle><DialogDescription>Set a course or project due date.</DialogDescription></DialogHeader>
+          <form className="space-y-4" onSubmit={createDeadline}>
+            <Field label="Deadline title" name="title" defaultValue={editingDeadline?.title} />
+            <div className="space-y-2"><Label htmlFor="due_at">Due date and time</Label><Input id="due_at" name="due_at" type="datetime-local" required defaultValue={editingDeadline ? localDateTime(editingDeadline.due_at) : undefined} /></div>
+            {!editingDeadline && <div className="space-y-2">
+              <Label htmlFor="target_type">Applies to</Label>
+              <select
+                id="target_type"
+                name="target_type"
+                value={deadlineTargetType}
+                onChange={(event) => setDeadlineTargetType(event.target.value as 'course' | 'project')}
+                className="h-9 w-full rounded-md border bg-background px-3 text-sm"
+              >
+                <option value="course">Course</option>
+                <option value="project">Project</option>
+              </select>
+            </div>}
+            {!editingDeadline && <div className="space-y-2">
+              <Label htmlFor="target_id">Course or project</Label>
+              <select id="target_id" name="target_id" required className="h-9 w-full rounded-md border bg-background px-3 text-sm">
+                {deadlineTargetType === 'course'
+                  ? courses.map((course) => <option key={course.id} value={course.id}>{course.code} — {course.title}</option>)
+                  : projects.map((project) => <option key={project.id} value={project.id}>{project.title}</option>)}
+              </select>
+            </div>}
+            <Button className="w-full" disabled={saving || (!editingDeadline && (deadlineTargetType === 'course' ? courses.length : projects.length) === 0)} type="submit">{saving ? 'Saving…' : editingDeadline ? 'Save deadline' : 'Create deadline'}</Button>
+          </form>
+        </DialogContent>
+      </Dialog>
+    </div>
+  )
+}
+
+function PageHeading({
+  eyebrow,
+  title,
+  description,
+  action,
+}: {
+  eyebrow: string
+  title: string
+  description: string
+  action?: React.ReactNode
+}) {
+  return (
+    <div className="flex flex-wrap items-end justify-between gap-4">
+      <div>
+        <p className="text-sm text-muted-foreground">{eyebrow}</p>
+        <h1 className="mt-1 text-3xl font-semibold tracking-tight">{title}</h1>
+        <p className="mt-2 text-sm text-muted-foreground">{description}</p>
+      </div>
+      {action}
+    </div>
+  )
+}
+
+function EmptyState({ title, description }: { title: string; description: string }) {
+  return (
+    <Card className="border-dashed">
+      <CardContent className="flex min-h-48 flex-col items-center justify-center text-center">
+        <ClipboardList className="mb-3 size-8 text-muted-foreground" />
+        <p className="font-medium">{title}</p>
+        <p className="mt-1 text-sm text-muted-foreground">{description}</p>
+      </CardContent>
+    </Card>
+  )
+}
+
+function DeadlineList({
+  deadlines,
+  expanded = false,
+  canManage = false,
+  onEdit,
+}: {
+  deadlines: Deadline[]
+  expanded?: boolean
+  canManage?: boolean
+  onEdit?: (deadline: Deadline) => void
+}) {
+  if (deadlines.length === 0) {
+    return <EmptyState title="Nothing due soon" description="Upcoming deadlines will appear here." />
+  }
+
+  return (
+    <Card>
+      <CardContent className="divide-y p-0">
+        {deadlines.map((deadline) => (
+          <div key={deadline.id} className="flex items-center gap-3 p-4">
+            <div className={`grid size-10 shrink-0 place-items-center rounded-lg ${deadline.overdue ? 'bg-rose-50 text-rose-700' : 'bg-muted text-muted-foreground'}`}>
+              <CalendarDays className="size-4" />
+            </div>
+            <div className="min-w-0 flex-1">
+              <p className="truncate text-sm font-medium">{deadline.title}</p>
+              <p className="truncate text-xs text-muted-foreground">
+                {deadline.course?.code || deadline.project?.title || 'Project'}
+                {expanded && ` · ${deadline.course?.title || 'Project deadline'}`}
+              </p>
+            </div>
+            <div className="text-right">
+              <p className="whitespace-nowrap text-sm">{formatDate(deadline.due_at)}</p>
+              {deadline.overdue && <Badge variant="destructive" className="mt-1">Overdue</Badge>}
+            </div>
+            {canManage && onEdit && (
+              <Button
+                size="sm"
+                variant="ghost"
+                onClick={() => onEdit(deadline)}
+              >
+                Edit
+              </Button>
+            )}
+          </div>
+        ))}
+      </CardContent>
+    </Card>
+  )
+}
