@@ -732,15 +732,6 @@ export default function App() {
             </button>
           ))}
         </div>
-        <div className="mt-auto rounded-xl border bg-muted/50 p-4">
-          <div className="flex items-center gap-2 text-sm font-medium">
-            <ShieldCheck className="size-4 text-emerald-600" />
-            Private workspace
-          </div>
-          <p className="mt-2 text-xs leading-5 text-muted-foreground">
-            Your project records are scoped to your role and course assignments.
-          </p>
-        </div>
       </aside>
 
       <div className="lg:pl-64">
