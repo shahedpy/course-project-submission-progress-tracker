@@ -14,6 +14,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Validation\ValidationException;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class ProjectController extends Controller
@@ -146,11 +147,20 @@ class ProjectController extends Controller
         ]);
 
         $report = DB::transaction(function () use ($project, $user, $validated): ProgressReport {
-            $report = $project->progressReports()->make($validated);
+            $lockedProject = Project::query()->lockForUpdate()->findOrFail($project->id);
+            $percentage = (int) $validated['percentage'];
+
+            if ($percentage < $lockedProject->completion) {
+                throw ValidationException::withMessages([
+                    'percentage' => ["Progress cannot be lower than the current completion ({$lockedProject->completion}%)."],
+                ]);
+            }
+
+            $report = $lockedProject->progressReports()->make($validated);
             $report->user()->associate($user);
             $report->save();
-            $project->completion = $validated['percentage'];
-            $project->save();
+            $lockedProject->completion = $percentage;
+            $lockedProject->save();
 
             return $report;
         });

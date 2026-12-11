@@ -1484,7 +1484,17 @@ export default function App() {
             )}
             {projectAction === 'report' && (
               <>
-                <Field label="Completion percentage" name="percentage" type="number" min={0} max={100} defaultValue={selectedProject?.completion ?? 0} />
+                <Field
+                  label="Completion percentage"
+                  name="percentage"
+                  type="number"
+                  min={selectedProject?.completion ?? 0}
+                  max={100}
+                  defaultValue={selectedProject?.completion ?? 0}
+                />
+                <p className="-mt-2 text-xs text-muted-foreground">
+                  Progress can stay the same or increase from {selectedProject?.completion ?? 0}%, but cannot decrease.
+                </p>
                 <div className="space-y-2">
                   <Label htmlFor="report_date">Report date</Label>
                   <Input id="report_date" name="report_date" type="date" defaultValue={localDate()} required />

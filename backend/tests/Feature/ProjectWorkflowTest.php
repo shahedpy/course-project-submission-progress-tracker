@@ -378,6 +378,41 @@ class ProjectWorkflowTest extends TestCase
         $this->assertDatabaseHas('progress_reports', ['project_id' => $project->id, 'percentage' => 45]);
     }
 
+    public function test_student_progress_cannot_decrease_but_can_increase(): void
+    {
+        $student = $this->makeUserWithRole(User::STUDENT);
+        $course = Course::create(['code' => 'CSE-474', 'title' => 'Web Database Programming']);
+        $course->users()->attach($student->id, ['role' => User::STUDENT]);
+        $project = $this->makeProject($course, $student, 'Tracker');
+        Sanctum::actingAs($student);
+        $reportDate = now()->toDateString();
+
+        $this->postJson('/api/projects/'.$project->id.'/reports', [
+            'percentage' => 45,
+            'notes' => 'Core workflow is in place.',
+            'report_date' => $reportDate,
+        ])->assertCreated();
+
+        $this->postJson('/api/projects/'.$project->id.'/reports', [
+            'percentage' => 44,
+            'notes' => 'Attempt to report lower progress.',
+            'report_date' => $reportDate,
+        ])->assertUnprocessable()
+            ->assertJsonValidationErrors('percentage');
+
+        $this->assertDatabaseHas('projects', ['id' => $project->id, 'completion' => 45]);
+        $this->assertDatabaseCount('progress_reports', 1);
+
+        $this->postJson('/api/projects/'.$project->id.'/reports', [
+            'percentage' => 46,
+            'notes' => 'More work is complete.',
+            'report_date' => $reportDate,
+        ])->assertCreated()->assertJsonPath('report.percentage', 46);
+
+        $this->assertDatabaseHas('projects', ['id' => $project->id, 'completion' => 46]);
+        $this->assertDatabaseCount('progress_reports', 2);
+    }
+
     private function makeUserWithRole(string $role): User
     {
         $user = User::factory()->create();
