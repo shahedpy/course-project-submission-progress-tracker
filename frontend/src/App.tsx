@@ -11,6 +11,7 @@ import {
   GraduationCap,
   LayoutDashboard,
   LogOut,
+  Pencil,
   Plus,
   ShieldCheck,
   Users,
@@ -93,6 +94,82 @@ function studentDetails(user: User): string {
   ]
     .filter(Boolean)
     .join(' · ')
+}
+
+function StudentRosterItem({
+  student,
+  showDepartment = false,
+}: {
+  student: User
+  showDepartment?: boolean
+}) {
+  const details = [
+    student.student_id ? `ID ${student.student_id}` : null,
+    student.section ? `Section ${student.section}` : null,
+    student.intake ? `Intake ${student.intake}` : null,
+  ].filter(Boolean)
+
+  return (
+    <div className="flex min-w-0 items-center gap-3 py-2">
+      <Avatar className="size-8 shrink-0">
+        <AvatarImage alt="" src={student.avatar_url ?? undefined} />
+        <AvatarFallback>{initials(student.name)}</AvatarFallback>
+      </Avatar>
+      <div className="min-w-0 flex-1">
+        <p className="truncate text-sm font-medium">{student.name}</p>
+        <p className="truncate text-xs text-muted-foreground">
+          {details.join(' · ') || `@${student.username}`}
+        </p>
+        {showDepartment && student.department && (
+          <p className="truncate text-xs text-muted-foreground">{student.department}</p>
+        )}
+      </div>
+    </div>
+  )
+}
+
+function CourseStudentRoster({
+  students,
+  onViewAll,
+}: {
+  students: User[]
+  onViewAll: () => void
+}) {
+  const orderedStudents = [...students].sort((left, right) => left.name.localeCompare(right.name))
+
+  return (
+    <div className="space-y-2">
+      <div className="flex items-center justify-between">
+        <p className="flex items-center gap-2 font-medium">
+          <Users className="size-4 text-muted-foreground" />
+          Students
+        </p>
+        <Badge variant="outline">{students.length}</Badge>
+      </div>
+      {orderedStudents.length > 0 ? (
+        <ul className="divide-y rounded-lg border px-3">
+          {orderedStudents.slice(0, 3).map((student) => (
+            <li key={student.id}>
+              <StudentRosterItem student={student} />
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className="text-sm text-muted-foreground">No students assigned</p>
+      )}
+      {students.length > 3 && (
+        <Button
+          className="h-auto px-0 py-1"
+          size="sm"
+          type="button"
+          variant="link"
+          onClick={onViewAll}
+        >
+          View all {students.length} students
+        </Button>
+      )}
+    </div>
+  )
 }
 
 function localDate(): string {
@@ -244,30 +321,81 @@ function PasswordChangeScreen({
   }
 
   return (
-    <main className="flex min-h-screen items-center justify-center bg-muted/30 px-5 py-12">
-      <Card className="w-full max-w-md">
-        <CardHeader>
-          <CardTitle>Set a new password</CardTitle>
-          <CardDescription>
-            Change your temporary password before continuing to your workspace.
-          </CardDescription>
-        </CardHeader>
-        <CardContent>
-          <form className="space-y-4" onSubmit={submit}>
-            <Field label="Temporary password" name="current_password" type="password" autoComplete="current-password" />
-            <Field label="New password (at least 8 characters)" name="password" type="password" minLength={8} autoComplete="new-password" />
-            <Field label="Confirm new password" name="password_confirmation" type="password" minLength={8} autoComplete="new-password" />
-            {error && (
-              <p role="alert" className="rounded-lg bg-destructive/10 p-3 text-sm text-destructive">
-                {error}
-              </p>
-            )}
-            <Button className="w-full" disabled={busy} type="submit">
-              {busy ? 'Please wait…' : 'Change password'}
-            </Button>
-          </form>
-        </CardContent>
-      </Card>
+    <main className="grid min-h-screen bg-muted/30 lg:grid-cols-[1fr_0.85fr]">
+      <section className="relative hidden flex-col justify-between overflow-hidden bg-slate-950 p-12 text-white lg:flex">
+        <div className="absolute -right-32 -top-32 size-96 rounded-full bg-blue-500/20 blur-3xl" />
+        <div className="absolute -bottom-48 -left-20 size-[32rem] rounded-full bg-indigo-500/20 blur-3xl" />
+        <div className="relative flex items-center gap-3">
+          <div className="grid size-11 place-items-center rounded-xl bg-white text-slate-950">
+            <GraduationCap className="size-6" />
+          </div>
+          <div>
+            <p className="font-semibold tracking-tight">CPSPT</p>
+            <p className="text-xs text-slate-300">Course project workspace</p>
+          </div>
+        </div>
+        <div className="relative max-w-xl">
+          <Badge className="mb-6 gap-1.5 border-white/15 bg-white/10 text-white hover:bg-white/10">
+            <ShieldCheck className="size-3.5" />
+            Account security
+          </Badge>
+          <h1 className="text-5xl font-semibold leading-tight tracking-tight">
+            A secure start to your project workspace.
+          </h1>
+          <p className="mt-5 max-w-lg text-lg leading-8 text-slate-300">
+            Replace your temporary password with one that is yours, then get back to your courses and project milestones.
+          </p>
+        </div>
+        <p className="relative text-sm text-slate-400">
+          For students, supervisors, and course administrators.
+        </p>
+      </section>
+
+      <section className="flex items-center justify-center px-5 py-10 sm:px-8">
+        <div className="w-full max-w-lg">
+          <div className="mb-8 flex items-center justify-center gap-3 lg:hidden">
+            <div className="grid size-11 place-items-center rounded-xl bg-primary text-primary-foreground">
+              <GraduationCap className="size-6" />
+            </div>
+            <div>
+              <p className="font-semibold tracking-tight">CPSPT</p>
+              <p className="text-xs text-muted-foreground">Course project workspace</p>
+            </div>
+          </div>
+          <Card className="border-0 shadow-none sm:border sm:shadow-sm">
+            <CardHeader className="gap-3 px-6 pt-7 sm:px-8 sm:pt-8">
+              <div className="grid size-11 place-items-center rounded-xl bg-primary/10 text-primary">
+                <ShieldCheck className="size-5" />
+              </div>
+              <div className="space-y-2">
+                <CardTitle className="text-2xl">Set a new password</CardTitle>
+                <CardDescription className="leading-6">
+                  Your temporary password is ready for one-time use. Create a new password to continue to your workspace.
+                </CardDescription>
+              </div>
+            </CardHeader>
+            <CardContent className="px-6 pb-7 sm:px-8 sm:pb-8">
+              <form className="space-y-5" onSubmit={submit}>
+                <Field label="Temporary password" name="current_password" type="password" autoComplete="current-password" />
+                <Field label="New password (at least 8 characters)" name="password" type="password" minLength={8} autoComplete="new-password" />
+                <Field label="Confirm new password" name="password_confirmation" type="password" minLength={8} autoComplete="new-password" />
+                {error && (
+                  <p role="alert" className="rounded-lg border border-destructive/20 bg-destructive/10 p-3 text-sm text-destructive">
+                    {error}
+                  </p>
+                )}
+                <Button className="h-10 w-full" disabled={busy} type="submit">
+                  {busy ? 'Please wait…' : 'Change password'}
+                </Button>
+              </form>
+              <div className="mt-5 flex items-start gap-2 rounded-lg bg-muted/60 p-3 text-xs leading-5 text-muted-foreground">
+                <ShieldCheck className="mt-0.5 size-4 shrink-0" />
+                <p>Choose a password with at least 8 characters that you do not use for other accounts.</p>
+              </div>
+            </CardContent>
+          </Card>
+        </div>
+      </section>
     </main>
   )
 }
@@ -448,9 +576,11 @@ export default function App() {
   const [deadlines, setDeadlines] = useState<Deadline[]>([])
   const [staffUsers, setStaffUsers] = useState<User[]>([])
   const [userRoleFilter, setUserRoleFilter] = useState<'all' | 'student' | 'supervisor'>('all')
+  const [userSearch, setUserSearch] = useState('')
   const [accountDialogOpen, setAccountDialogOpen] = useState(false)
   const [newAccountRole, setNewAccountRole] = useState<'student' | 'supervisor'>('student')
   const [projectDialogOpen, setProjectDialogOpen] = useState(false)
+  const [projectFormError, setProjectFormError] = useState<string | null>(null)
   const [editingProject, setEditingProject] = useState<Project | null>(null)
   const [courseDialogOpen, setCourseDialogOpen] = useState(false)
   const [editingCourse, setEditingCourse] = useState<Course | null>(null)
@@ -458,14 +588,63 @@ export default function App() {
   const [editingDeadline, setEditingDeadline] = useState<Deadline | null>(null)
   const [deadlineTargetType, setDeadlineTargetType] = useState<'course' | 'project'>('course')
   const [assignmentDialogOpen, setAssignmentDialogOpen] = useState(false)
+  const [assignmentSearch, setAssignmentSearch] = useState('')
+  const [assignmentRoleFilter, setAssignmentRoleFilter] = useState<'all' | 'student' | 'supervisor'>('all')
+  const [selectedMemberIds, setSelectedMemberIds] = useState<number[]>([])
+  const [studentRosterCourse, setStudentRosterCourse] = useState<Course | null>(null)
+  const [studentRosterSearch, setStudentRosterSearch] = useState('')
   const [projectAction, setProjectAction] = useState<ProjectAction>(null)
   const [selectedProject, setSelectedProject] = useState<Project | null>(null)
   const [reviewStatus, setReviewStatus] = useState<ProjectStatus>('under_review')
   const [selectedCourse, setSelectedCourse] = useState<Course | null>(null)
   const [saving, setSaving] = useState(false)
+  const userSearchTerm = userSearch.trim().toLowerCase()
   const visibleStaffUsers = staffUsers.filter((item) =>
-    item.role !== 'admin' && (userRoleFilter === 'all' || item.role === userRoleFilter),
+    item.role !== 'admin'
+    && (userRoleFilter === 'all' || item.role === userRoleFilter)
+    && [
+      item.name,
+      item.username,
+      item.role,
+      item.student_id,
+      item.department,
+      item.section,
+      item.intake,
+      item.designation,
+    ].filter(Boolean).join(' ').toLowerCase().includes(userSearchTerm),
   )
+  const assignedCourseMemberIds = new Set([
+    ...(selectedCourse?.students ?? []).map((item) => item.id),
+    ...(selectedCourse?.supervisors ?? []).map((item) => item.id),
+  ])
+  const availableCourseMembers = staffUsers.filter((item) =>
+    item.role !== 'admin' && !assignedCourseMemberIds.has(item.id),
+  )
+  const searchTerm = assignmentSearch.trim().toLowerCase()
+  const assignmentCandidates = availableCourseMembers.filter((item) => {
+    if (assignmentRoleFilter !== 'all' && item.role !== assignmentRoleFilter) {
+      return false
+    }
+
+    return [
+      item.name,
+      item.username,
+      item.student_id,
+      item.department,
+      item.section,
+      item.intake,
+    ].filter(Boolean).join(' ').toLowerCase().includes(searchTerm)
+  })
+  const studentRosterEntries = [...(studentRosterCourse?.students ?? [])]
+    .filter((student) => [
+      student.name,
+      student.username,
+      student.student_id,
+      student.department,
+      student.section,
+      student.intake,
+    ].filter(Boolean).join(' ').toLowerCase().includes(studentRosterSearch.trim().toLowerCase()))
+    .sort((left, right) => left.name.localeCompare(right.name))
 
   useEffect(() => {
     if (!token) {
@@ -596,6 +775,7 @@ export default function App() {
     event.preventDefault()
     const form = new FormData(event.currentTarget)
     setSaving(true)
+    setProjectFormError(null)
     try {
       await apiRequest(editingProject ? `/projects/${editingProject.id}` : '/projects', {
         method: editingProject ? 'PUT' : 'POST',
@@ -611,7 +791,10 @@ export default function App() {
       setNotice(editingProject ? 'Project details updated.' : 'Project created.')
       await loadWorkspace()
     } catch (error) {
-      setNotice(error instanceof Error ? error.message : 'Could not create project.')
+      const message = error instanceof Error ? error.message : 'Could not create project.'
+      setProjectFormError(message.toLowerCase().includes('github url')
+        ? 'Enter a valid GitHub repository URL, such as https://github.com/owner/repository, or leave it blank.'
+        : message)
     } finally {
       setSaving(false)
     }
@@ -642,26 +825,21 @@ export default function App() {
     }
   }
 
-  async function assignUser(event: FormEvent<HTMLFormElement>) {
+  async function assignMembers(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    if (!selectedCourse) return
-    const form = new FormData(event.currentTarget)
-    const userId = Number(form.get('user_id'))
+    if (!selectedCourse || selectedMemberIds.length === 0) return
     setSaving(true)
     try {
-      const selectedUser = staffUsers.find((item) => item.id === userId)
-      if (!selectedUser || selectedUser.role === 'admin') {
-        throw new Error('Select a valid student or supervisor account.')
-      }
-      await apiRequest(`/courses/${selectedCourse.id}/users/${userId}`, {
+      const { assigned_count: assignedCount } = await apiRequest<{ assigned_count: number }>(`/courses/${selectedCourse.id}/members`, {
         method: 'PUT',
-        body: { role: selectedUser.role },
+        body: { user_ids: selectedMemberIds },
       })
       setAssignmentDialogOpen(false)
-      setNotice('Course assignment saved.')
+      setSelectedMemberIds([])
+      setNotice(`${assignedCount} course member${assignedCount === 1 ? '' : 's'} added.`)
       await loadWorkspace()
     } catch (error) {
-      setNotice(error instanceof Error ? error.message : 'Could not assign user.')
+      setNotice(error instanceof Error ? error.message : 'Could not assign course members.')
     } finally {
       setSaving(false)
     }
@@ -1026,29 +1204,67 @@ export default function App() {
                       </CardHeader>
                       <CardContent className="space-y-4">
                         {course.description && <p className="text-sm text-muted-foreground">{course.description}</p>}
+                        <CourseStudentRoster
+                          students={course.students ?? []}
+                          onViewAll={() => {
+                            setStudentRosterSearch('')
+                            setStudentRosterCourse(course)
+                          }}
+                        />
                         <div className="space-y-2 text-sm">
-                          <p className="flex items-center gap-2 font-medium"><Users className="size-4 text-muted-foreground" /> Students</p>
-                          <p className="text-muted-foreground">{course.students?.map((student) => `${student.name} (${studentDetails(student)})`).join(', ') || 'No students assigned'}</p>
-                        </div>
-                        <div className="space-y-2 text-sm">
-                          <p className="flex items-center gap-2 font-medium"><ShieldCheck className="size-4 text-muted-foreground" /> Supervisors</p>
-                          <p className="text-muted-foreground">{course.supervisors?.map((supervisor) => supervisor.name).join(', ') || 'No supervisors assigned'}</p>
+                          <div className="flex items-center justify-between">
+                            <p className="flex items-center gap-2 font-medium">
+                              <ShieldCheck className="size-4 text-muted-foreground" />
+                              Supervisors
+                            </p>
+                            <Badge variant="outline">{course.supervisors?.length ?? 0}</Badge>
+                          </div>
+                          {course.supervisors?.length ? (
+                            <ul className="space-y-2">
+                              {course.supervisors.map((supervisor) => (
+                                <li key={supervisor.id} className="flex min-w-0 items-center gap-3">
+                                  <Avatar className="size-8 shrink-0">
+                                    <AvatarImage alt="" src={supervisor.avatar_url ?? undefined} />
+                                    <AvatarFallback>{initials(supervisor.name)}</AvatarFallback>
+                                  </Avatar>
+                                  <div className="min-w-0 flex-1">
+                                    <p className="truncate font-medium">{supervisor.name}</p>
+                                    <p className="truncate text-xs text-muted-foreground">
+                                      {[supervisor.designation, supervisor.department].filter(Boolean).join(' · ') || `@${supervisor.username}`}
+                                    </p>
+                                  </div>
+                                </li>
+                              ))}
+                            </ul>
+                          ) : (
+                            <p className="text-muted-foreground">No supervisors assigned</p>
+                          )}
                         </div>
                         {user.role === 'admin' && (
-                          <Button variant="outline" size="sm" onClick={() => {
-                            setEditingCourse(course)
-                            setCourseDialogOpen(true)
-                          }}>
-                            Edit course
-                          </Button>
-                        )}
-                        {user.role === 'admin' && (
-                          <Button variant="outline" size="sm" onClick={() => {
-                            setSelectedCourse(course)
-                            setAssignmentDialogOpen(true)
-                          }}>
-                            <Users /> Assign course member
-                          </Button>
+                          <div className="grid gap-2 border-t pt-4 sm:grid-cols-2">
+                            <Button
+                              className="w-full justify-center"
+                              variant="outline"
+                              onClick={() => {
+                                setEditingCourse(course)
+                                setCourseDialogOpen(true)
+                              }}
+                            >
+                              <Pencil /> Edit course
+                            </Button>
+                            <Button
+                              className="w-full justify-center"
+                              onClick={() => {
+                                setSelectedCourse(course)
+                                setAssignmentSearch('')
+                                setAssignmentRoleFilter('all')
+                                setSelectedMemberIds([])
+                                setAssignmentDialogOpen(true)
+                              }}
+                            >
+                              <Users /> Add members
+                            </Button>
+                          </div>
                         )}
                       </CardContent>
                     </Card>
@@ -1097,23 +1313,35 @@ export default function App() {
                 <Skeleton className="h-80 w-full" />
               ) : staffUsers.some((item) => item.role !== 'admin') ? (
                 <>
-                  <div className="mb-4 flex items-center gap-3">
-                    <Label htmlFor="user-role-filter" className="text-sm text-muted-foreground">Filter by role</Label>
-                    <select
-                      id="user-role-filter"
-                      value={userRoleFilter}
-                      onChange={(event) => {
-                        const value = event.currentTarget.value
-                        if (value === 'all' || value === 'student' || value === 'supervisor') {
-                          setUserRoleFilter(value)
-                        }
-                      }}
-                      className="h-9 w-44 rounded-md border bg-background px-3 text-sm"
-                    >
-                      <option value="all">All roles</option>
-                      <option value="student">Students</option>
-                      <option value="supervisor">Supervisors</option>
-                    </select>
+                  <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                    <div className="flex items-center gap-3">
+                      <Label htmlFor="user-role-filter" className="text-sm text-muted-foreground">Filter by role</Label>
+                      <select
+                        id="user-role-filter"
+                        value={userRoleFilter}
+                        onChange={(event) => {
+                          const value = event.currentTarget.value
+                          if (value === 'all' || value === 'student' || value === 'supervisor') {
+                            setUserRoleFilter(value)
+                          }
+                        }}
+                        className="h-9 w-44 rounded-md border bg-background px-3 text-sm"
+                      >
+                        <option value="all">All roles</option>
+                        <option value="student">Students</option>
+                        <option value="supervisor">Supervisors</option>
+                      </select>
+                    </div>
+                    <div className="w-full sm:max-w-sm">
+                      <Label htmlFor="user-search" className="sr-only">Search users</Label>
+                      <Input
+                        id="user-search"
+                        type="search"
+                        placeholder="Search name, username, student ID…"
+                        value={userSearch}
+                        onChange={(event) => setUserSearch(event.currentTarget.value)}
+                      />
+                    </div>
                   </div>
                   {visibleStaffUsers.length ? (
                     <div className="rounded-xl border bg-card">
@@ -1156,8 +1384,10 @@ export default function App() {
                     </div>
                   ) : (
                     <EmptyState
-                      title={`No ${userRoleFilter} accounts`}
-                      description="Choose another role filter to see more accounts."
+                      title={userSearchTerm ? 'No matching users' : `No ${userRoleFilter} accounts`}
+                      description={userSearchTerm
+                        ? 'Try another name, username, student ID, department, section, intake, or designation.'
+                        : 'Choose another role filter to see more accounts.'}
                     />
                   )}
                 </>
@@ -1171,6 +1401,8 @@ export default function App() {
 
       <Dialog open={projectDialogOpen} onOpenChange={(open) => {
         setProjectDialogOpen(open)
+        setProjectFormError(null)
+        if (open) setNotice(null)
         if (!open) setEditingProject(null)
       }}>
         <DialogContent>
@@ -1190,7 +1422,24 @@ export default function App() {
               <Label htmlFor="description">Description</Label>
               <Textarea id="description" name="description" required maxLength={10000} defaultValue={editingProject?.description} />
             </div>
-            <Field label="GitHub repository (optional)" name="github_url" type="url" placeholder="https://github.com/owner/repository" defaultValue={editingProject?.github_url ?? ''} />
+            <div className="space-y-2">
+              <Field
+                label="GitHub repository URL (optional)"
+                name="github_url"
+                type="url"
+                placeholder="https://github.com/owner/repository"
+                defaultValue={editingProject?.github_url ?? ''}
+                onChange={() => setProjectFormError(null)}
+              />
+              <p className="text-xs text-muted-foreground">
+                Use a GitHub repository link or leave this field blank.
+              </p>
+            </div>
+            {projectFormError && (
+              <p role="alert" className="rounded-lg bg-destructive/10 p-3 text-sm text-destructive">
+                {projectFormError}
+              </p>
+            )}
             <Button className="w-full" disabled={saving || courses.length === 0} type="submit">
               {saving ? 'Saving…' : editingProject ? 'Save changes' : 'Create project'}
             </Button>
@@ -1330,22 +1579,164 @@ export default function App() {
         </DialogContent>
       </Dialog>
 
-      <Dialog open={assignmentDialogOpen} onOpenChange={setAssignmentDialogOpen}>
-        <DialogContent>
-          <DialogHeader><DialogTitle>Assign a course member</DialogTitle><DialogDescription>{selectedCourse?.code} · Select a student or supervisor.</DialogDescription></DialogHeader>
-          <form className="space-y-4" onSubmit={assignUser}>
-            <div className="space-y-2">
-              <Label htmlFor="user_id">User</Label>
-              <select id="user_id" name="user_id" required className="h-9 w-full rounded-md border bg-background px-3 text-sm">
-                {staffUsers.filter((item) => item.role !== 'admin').map((item) => (
-                  <option key={item.id} value={item.id}>
-                    {item.name} · {studentDetails(item) || item.username} · {item.role}
-                  </option>
-                ))}
-              </select>
+      <Dialog open={assignmentDialogOpen} onOpenChange={(open) => {
+        setAssignmentDialogOpen(open)
+        if (!open) setSelectedMemberIds([])
+      }}>
+        <DialogContent className="w-full min-w-0 sm:max-w-2xl">
+          <DialogHeader>
+            <DialogTitle>Add course members</DialogTitle>
+            <DialogDescription>{selectedCourse?.code} · Mark students and supervisors to add them together.</DialogDescription>
+          </DialogHeader>
+          <form className="min-w-0 space-y-4" onSubmit={assignMembers}>
+            <div className="grid min-w-0 gap-3 sm:grid-cols-[minmax(0,1fr)_10rem]">
+              <div className="min-w-0 space-y-2">
+                <Label htmlFor="assignment-member-search">Search members</Label>
+                <Input
+                  id="assignment-member-search"
+                  placeholder="Name, username, or student ID"
+                  value={assignmentSearch}
+                  onChange={(event) => setAssignmentSearch(event.currentTarget.value)}
+                />
+              </div>
+              <div className="min-w-0 space-y-2">
+                <Label htmlFor="assignment-role-filter">Role</Label>
+                <select
+                  id="assignment-role-filter"
+                  value={assignmentRoleFilter}
+                  onChange={(event) => {
+                    const value = event.currentTarget.value
+                    if (value === 'all' || value === 'student' || value === 'supervisor') {
+                      setAssignmentRoleFilter(value)
+                    }
+                  }}
+                  className="h-8 w-full rounded-md border bg-background px-2.5 text-sm"
+                >
+                  <option value="all">All roles</option>
+                  <option value="student">Students</option>
+                  <option value="supervisor">Supervisors</option>
+                </select>
+              </div>
             </div>
-            <Button className="w-full" disabled={saving || staffUsers.length === 0} type="submit">{saving ? 'Saving…' : 'Save assignment'}</Button>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <p className="text-sm text-muted-foreground">{selectedMemberIds.length} selected</p>
+              <div className="flex flex-wrap justify-end gap-2">
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  disabled={assignmentCandidates.length === 0}
+                  onClick={() => setSelectedMemberIds((current) => Array.from(new Set([
+                    ...current,
+                    ...assignmentCandidates.map((item) => item.id),
+                  ])))}
+                >
+                  Select visible
+                </Button>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  disabled={selectedMemberIds.length === 0}
+                  onClick={() => setSelectedMemberIds([])}
+                >
+                  Clear
+                </Button>
+              </div>
+            </div>
+            <div className="max-h-72 min-w-0 overflow-x-hidden overflow-y-auto rounded-lg border">
+              {assignmentCandidates.length > 0 ? (
+                <ul className="divide-y">
+                  {assignmentCandidates.map((item) => (
+                    <li key={item.id}>
+                      <label
+                        htmlFor={`course-member-${item.id}`}
+                        className="flex min-w-0 cursor-pointer items-center gap-3 px-3 py-2.5 hover:bg-muted/50"
+                      >
+                        <input
+                          id={`course-member-${item.id}`}
+                          type="checkbox"
+                          className="size-4 shrink-0 accent-primary"
+                          checked={selectedMemberIds.includes(item.id)}
+                          onChange={(event) => {
+                            const checked = event.currentTarget.checked
+                            setSelectedMemberIds((current) => checked
+                              ? current.includes(item.id) ? current : [...current, item.id]
+                              : current.filter((id) => id !== item.id))
+                          }}
+                        />
+                        <Avatar className="size-8 shrink-0">
+                          <AvatarImage alt="" src={item.avatar_url ?? undefined} />
+                          <AvatarFallback>{initials(item.name)}</AvatarFallback>
+                        </Avatar>
+                        <span className="min-w-0 flex-1 overflow-hidden">
+                          <span className="block truncate font-medium">{item.name}</span>
+                          <span className="block truncate text-xs text-muted-foreground">
+                            @{item.username} · {item.role === 'student'
+                              ? studentDetails(item)
+                              : [item.designation, item.department].filter(Boolean).join(' · ') || 'Supervisor'}
+                          </span>
+                        </span>
+                        <Badge className="shrink-0" variant="secondary">{item.role}</Badge>
+                      </label>
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p className="p-6 text-center text-sm text-muted-foreground">
+                  {availableCourseMembers.length === 0
+                    ? 'All students and supervisors are already assigned to this course.'
+                    : 'No members match the current search and role filter.'}
+                </p>
+              )}
+            </div>
+            <Button className="w-full" disabled={saving || selectedMemberIds.length === 0} type="submit">
+              {saving ? 'Adding members…' : `Add ${selectedMemberIds.length || ''} member${selectedMemberIds.length === 1 ? '' : 's'}`}
+            </Button>
           </form>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog
+        open={studentRosterCourse !== null}
+        onOpenChange={(open) => {
+          if (!open) {
+            setStudentRosterCourse(null)
+            setStudentRosterSearch('')
+          }
+        }}
+      >
+        <DialogContent className="w-full min-w-0 sm:max-w-2xl">
+          <DialogHeader>
+            <DialogTitle>{studentRosterCourse?.code} students</DialogTitle>
+            <DialogDescription>
+              Browse and search {studentRosterCourse?.students?.length ?? 0} assigned students.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-3">
+            <Label htmlFor="student-roster-search">Search students</Label>
+            <Input
+              id="student-roster-search"
+              placeholder="Name, student ID, or section"
+              value={studentRosterSearch}
+              onChange={(event) => setStudentRosterSearch(event.currentTarget.value)}
+            />
+            <div className="max-h-[60vh] min-w-0 overflow-y-auto rounded-lg border px-3">
+              {studentRosterEntries.length > 0 ? (
+                <ul className="divide-y">
+                  {studentRosterEntries.map((student) => (
+                    <li key={student.id}>
+                      <StudentRosterItem showDepartment student={student} />
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p className="py-8 text-center text-sm text-muted-foreground">
+                  No students match this search.
+                </p>
+              )}
+            </div>
+          </div>
         </DialogContent>
       </Dialog>
 

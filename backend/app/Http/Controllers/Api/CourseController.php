@@ -8,6 +8,7 @@ use App\Models\User;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 
 class CourseController extends Controller
 {
@@ -72,5 +73,34 @@ class CourseController extends Controller
         ]);
 
         return response()->json(['message' => 'Course assignment saved.']);
+    }
+
+    public function assignMembers(Request $request, Course $course): JsonResponse
+    {
+        abort_unless($request->user()->isAdmin(), 403);
+
+        $validated = $request->validate([
+            'user_ids' => ['required', 'array', 'min:1'],
+            'user_ids.*' => ['required', 'integer', 'distinct', 'exists:users,id'],
+        ]);
+        $users = User::query()->whereKey($validated['user_ids'])->get()->keyBy('id');
+        $assignments = [];
+
+        foreach ($validated['user_ids'] as $userId) {
+            $user = $users->get($userId);
+            abort_unless(
+                $user !== null && in_array($user->role, [User::STUDENT, User::SUPERVISOR], true),
+                422,
+                'Only students and supervisors can be assigned to a course.',
+            );
+            $assignments[$user->id] = ['role' => $user->role];
+        }
+
+        DB::transaction(fn () => $course->users()->syncWithoutDetaching($assignments));
+
+        return response()->json([
+            'message' => 'Course members assigned.',
+            'assigned_count' => count($assignments),
+        ]);
     }
 }

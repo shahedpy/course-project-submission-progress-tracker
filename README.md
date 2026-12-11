@@ -47,7 +47,7 @@ Vite proxies `/api` to `http://127.0.0.1:8000` by default. Set `VITE_BACKEND_URL
 ## First use and roles
 
 1. Sign in with the administrator account configured for the seeder.
-2. Admins create student and supervisor accounts, create or edit courses, and assign course members.
+2. Admins create student and supervisor accounts, create or edit courses, and assign multiple course members from a searchable checkbox list.
 3. Students sign in with the account supplied by the administrator. Student accounts include a unique student ID, department, section, and intake.
 4. Students submit a document or source URL and add dated progress reports.
 5. Assigned supervisors review submissions, record feedback and scores, and update project status.

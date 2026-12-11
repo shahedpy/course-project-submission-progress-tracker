@@ -27,6 +27,7 @@ Route::middleware('auth:sanctum')->group(function (): void {
         Route::post('/courses', [CourseController::class, 'store']);
         Route::put('/courses/{course}', [CourseController::class, 'update']);
         Route::put('/courses/{course}/users/{user}', [CourseController::class, 'assign']);
+        Route::put('/courses/{course}/members', [CourseController::class, 'assignMembers']);
 
         Route::get('/projects', [ProjectController::class, 'index']);
         Route::post('/projects', [ProjectController::class, 'store']);

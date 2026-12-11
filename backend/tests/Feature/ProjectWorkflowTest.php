@@ -149,6 +149,55 @@ class ProjectWorkflowTest extends TestCase
             ->assertJsonValidationErrors(['current_password']);
     }
 
+    public function test_admin_can_assign_multiple_course_members_without_detaching_existing_members(): void
+    {
+        $admin = $this->makeUserWithRole(User::ADMIN);
+        $existingStudent = $this->makeUserWithRole(User::STUDENT);
+        $student = $this->makeUserWithRole(User::STUDENT);
+        $supervisor = $this->makeUserWithRole(User::SUPERVISOR);
+        $course = Course::create(['code' => 'CSE-474', 'title' => 'Web Database Programming']);
+        $course->users()->attach($existingStudent->id, ['role' => User::STUDENT]);
+        Sanctum::actingAs($admin);
+
+        $this->putJson('/api/courses/'.$course->id.'/members', [
+            'user_ids' => [$student->id, $supervisor->id],
+        ])->assertOk()
+            ->assertJsonPath('assigned_count', 2);
+
+        $this->assertDatabaseHas('course_user', [
+            'course_id' => $course->id,
+            'user_id' => $existingStudent->id,
+            'role' => User::STUDENT,
+        ]);
+        $this->assertDatabaseHas('course_user', [
+            'course_id' => $course->id,
+            'user_id' => $student->id,
+            'role' => User::STUDENT,
+        ]);
+        $this->assertDatabaseHas('course_user', [
+            'course_id' => $course->id,
+            'user_id' => $supervisor->id,
+            'role' => User::SUPERVISOR,
+        ]);
+    }
+
+    public function test_bulk_course_assignment_rejects_admins_without_partially_assigning_members(): void
+    {
+        $admin = $this->makeUserWithRole(User::ADMIN);
+        $student = $this->makeUserWithRole(User::STUDENT);
+        $course = Course::create(['code' => 'CSE-474', 'title' => 'Web Database Programming']);
+        Sanctum::actingAs($admin);
+
+        $this->putJson('/api/courses/'.$course->id.'/members', [
+            'user_ids' => [$student->id, $admin->id],
+        ])->assertUnprocessable();
+
+        $this->assertDatabaseMissing('course_user', [
+            'course_id' => $course->id,
+            'user_id' => $student->id,
+        ]);
+    }
+
     public function test_students_can_only_view_their_own_projects(): void
     {
         $owner = $this->makeUserWithRole(User::STUDENT);
