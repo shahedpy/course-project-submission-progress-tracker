@@ -149,6 +149,49 @@ class ProjectWorkflowTest extends TestCase
             ->assertJsonValidationErrors(['current_password']);
     }
 
+    public function test_admin_can_reset_another_users_password_and_revoke_their_tokens(): void
+    {
+        $admin = $this->makeUserWithRole(User::ADMIN);
+        $student = $this->makeUserWithRole(User::STUDENT);
+        $student->createToken('existing-session');
+        Sanctum::actingAs($admin);
+
+        $response = $this->postJson('/api/users/'.$student->id.'/reset-password')
+            ->assertOk()
+            ->assertJsonStructure(['temporary_password']);
+        $temporaryPassword = $response->json('temporary_password');
+
+        $this->assertIsString($temporaryPassword);
+        $this->assertGreaterThanOrEqual(8, strlen($temporaryPassword));
+        $this->assertTrue(Hash::check($temporaryPassword, $student->fresh()->password));
+        $this->assertTrue($student->fresh()->must_change_password);
+        $this->assertDatabaseMissing('personal_access_tokens', ['tokenable_id' => $student->id]);
+
+        $login = $this->postJson('/api/auth/login', [
+            'login' => $student->username,
+            'password' => $temporaryPassword,
+        ])->assertOk()->json('token');
+
+        $this->assertIsString($login);
+        Sanctum::actingAs($student->fresh());
+        $this->getJson('/api/dashboard')
+            ->assertForbidden()
+            ->assertJsonPath('message', 'Change your temporary password before continuing.');
+    }
+
+    public function test_only_admins_can_reset_other_users_passwords_and_cannot_reset_themselves(): void
+    {
+        $admin = $this->makeUserWithRole(User::ADMIN);
+        $student = $this->makeUserWithRole(User::STUDENT);
+
+        Sanctum::actingAs($student);
+        $this->postJson('/api/users/'.$student->id.'/reset-password')->assertForbidden();
+
+        Sanctum::actingAs($admin);
+        $this->postJson('/api/users/'.$admin->id.'/reset-password')->assertUnprocessable();
+        $this->assertFalse($admin->fresh()->must_change_password);
+    }
+
     public function test_admin_can_assign_multiple_course_members_without_detaching_existing_members(): void
     {
         $admin = $this->makeUserWithRole(User::ADMIN);

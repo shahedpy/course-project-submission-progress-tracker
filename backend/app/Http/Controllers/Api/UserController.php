@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\User;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Str;
 
 class UserController extends Controller
 {
@@ -47,5 +48,19 @@ class UserController extends Controller
         $user->save();
 
         return response()->json(['user' => $user->refresh()], 201);
+    }
+
+    public function resetPassword(Request $request, User $user): JsonResponse
+    {
+        abort_unless($request->user()->isAdmin(), 403);
+        abort_unless($user->id !== $request->user()->id, 422, 'Use the change-password option to update your own password.');
+
+        $temporaryPassword = Str::random(24);
+        $user->password = $temporaryPassword;
+        $user->must_change_password = true;
+        $user->save();
+        $user->tokens()->delete();
+
+        return response()->json(['temporary_password' => $temporaryPassword]);
     }
 }

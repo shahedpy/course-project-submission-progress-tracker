@@ -22,6 +22,7 @@ Route::middleware('auth:sanctum')->group(function (): void {
         Route::get('/dashboard', [DashboardController::class, 'show']);
         Route::get('/users', [UserController::class, 'index']);
         Route::post('/users', [UserController::class, 'store']);
+        Route::post('/users/{user}/reset-password', [UserController::class, 'resetPassword']);
 
         Route::get('/courses', [CourseController::class, 'index']);
         Route::post('/courses', [CourseController::class, 'store']);

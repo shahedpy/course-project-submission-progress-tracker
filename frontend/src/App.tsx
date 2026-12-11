@@ -582,6 +582,10 @@ export default function App() {
   const [passwordDialogOpen, setPasswordDialogOpen] = useState(false)
   const [passwordChangeError, setPasswordChangeError] = useState<string | null>(null)
   const [passwordSaving, setPasswordSaving] = useState(false)
+  const [passwordResetUser, setPasswordResetUser] = useState<User | null>(null)
+  const [temporaryPassword, setTemporaryPassword] = useState<string | null>(null)
+  const [passwordResetError, setPasswordResetError] = useState<string | null>(null)
+  const [passwordResetBusy, setPasswordResetBusy] = useState(false)
   const [newAccountRole, setNewAccountRole] = useState<'student' | 'supervisor'>('student')
   const [projectDialogOpen, setProjectDialogOpen] = useState(false)
   const [projectFormError, setProjectFormError] = useState<string | null>(null)
@@ -795,6 +799,25 @@ export default function App() {
       setPasswordChangeError(error instanceof Error ? error.message : 'The password could not be changed.')
     } finally {
       setPasswordSaving(false)
+    }
+  }
+
+  async function resetUserPassword() {
+    if (!passwordResetUser) return
+
+    setPasswordResetBusy(true)
+    setPasswordResetError(null)
+    try {
+      const result = await apiRequest<{ temporary_password: string }>(
+        `/users/${passwordResetUser.id}/reset-password`,
+        { method: 'POST' },
+      )
+      setTemporaryPassword(result.temporary_password)
+      await loadWorkspace()
+    } catch (error) {
+      setPasswordResetError(error instanceof Error ? error.message : 'The password could not be reset.')
+    } finally {
+      setPasswordResetBusy(false)
     }
   }
 
@@ -1395,6 +1418,7 @@ export default function App() {
                             <TableHead>Section</TableHead>
                             <TableHead>Intake</TableHead>
                             <TableHead>Designation</TableHead>
+                            <TableHead className="text-right">Actions</TableHead>
                           </TableRow>
                         </TableHeader>
                         <TableBody>
@@ -1416,6 +1440,20 @@ export default function App() {
                               <TableCell>{item.section ?? '—'}</TableCell>
                               <TableCell>{item.intake ?? '—'}</TableCell>
                               <TableCell>{item.designation ?? '—'}</TableCell>
+                              <TableCell className="text-right">
+                                <Button
+                                  size="sm"
+                                  variant="outline"
+                                  onClick={() => {
+                                    setTemporaryPassword(null)
+                                    setPasswordResetError(null)
+                                    setPasswordResetUser(item)
+                                  }}
+                                >
+                                  <KeyRound />
+                                  Reset password
+                                </Button>
+                              </TableCell>
                             </TableRow>
                           ))}
                         </TableBody>
@@ -1437,6 +1475,60 @@ export default function App() {
           )}
         </main>
       </div>
+
+      <Dialog open={passwordResetUser !== null} onOpenChange={(open) => {
+        if (!open) {
+          setPasswordResetUser(null)
+          setTemporaryPassword(null)
+          setPasswordResetError(null)
+        }
+      }}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>
+              {temporaryPassword ? 'Temporary password ready' : `Reset password for ${passwordResetUser?.name ?? 'user'}?`}
+            </DialogTitle>
+            <DialogDescription>
+              {temporaryPassword
+                ? 'Share this temporary password with the user through a secure channel. It will only be shown here once.'
+                : 'This will sign out the user from existing sessions and require a password change at their next sign-in.'}
+            </DialogDescription>
+          </DialogHeader>
+          {temporaryPassword ? (
+            <div className="space-y-4">
+              <div className="rounded-lg border bg-muted/50 p-4">
+                <code className="select-all break-all text-sm">{temporaryPassword}</code>
+              </div>
+              <Button className="w-full" onClick={() => {
+                setPasswordResetUser(null)
+                setTemporaryPassword(null)
+              }}>
+                Done
+              </Button>
+            </div>
+          ) : (
+            <div className="space-y-4">
+              {passwordResetError && (
+                <p role="alert" className="rounded-lg bg-destructive/10 p-3 text-sm text-destructive">
+                  {passwordResetError}
+                </p>
+              )}
+              <div className="flex justify-end gap-2">
+                <Button
+                  variant="outline"
+                  disabled={passwordResetBusy}
+                  onClick={() => setPasswordResetUser(null)}
+                >
+                  Cancel
+                </Button>
+                <Button disabled={passwordResetBusy} onClick={() => void resetUserPassword()}>
+                  {passwordResetBusy ? 'Resetting…' : 'Reset password'}
+                </Button>
+              </div>
+            </div>
+          )}
+        </DialogContent>
+      </Dialog>
 
       <Dialog open={passwordDialogOpen} onOpenChange={(open) => {
         setPasswordDialogOpen(open)
