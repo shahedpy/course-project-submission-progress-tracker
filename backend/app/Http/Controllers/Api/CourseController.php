@@ -17,8 +17,8 @@ class CourseController extends Controller
         $courses = Course::query()
             ->withCount('projects')
             ->with([
-                'supervisors:id,name',
-                'students:id,name,student_id,department,section,intake',
+                'supervisors:id,name,department,designation,avatar_path',
+                'students:id,name,student_id,department,section,intake,designation,avatar_path',
             ])
             ->when(! $user->isAdmin(), fn (Builder $query) => $query->whereHas(
                 'users',

@@ -7,6 +7,7 @@ use App\Models\Project;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Storage;
 use Laravel\Sanctum\Sanctum;
 use Tests\TestCase;
@@ -94,6 +95,45 @@ class ProjectWorkflowTest extends TestCase
             ->assertOk()
             ->assertJsonPath('user.student_id', '20230000001')
             ->assertJsonPath('user.intake', '45');
+    }
+
+    public function test_temporary_password_accounts_must_change_password_before_using_the_workspace(): void
+    {
+        $user = User::factory()->create([
+            'role' => User::STUDENT,
+            'must_change_password' => true,
+        ]);
+        Sanctum::actingAs($user);
+
+        $this->getJson('/api/dashboard')
+            ->assertForbidden()
+            ->assertJsonPath('message', 'Change your temporary password before continuing.');
+        $this->getJson('/api/auth/me')
+            ->assertOk()
+            ->assertJsonPath('user.must_change_password', true);
+
+        $this->postJson('/api/auth/change-password', [
+            'current_password' => 'password',
+            'password' => 'replacement-password-2026',
+            'password_confirmation' => 'replacement-password-2026',
+        ])->assertOk()
+            ->assertJsonPath('user.must_change_password', false);
+
+        $this->assertTrue(Hash::check('replacement-password-2026', $user->fresh()->password));
+        $this->getJson('/api/dashboard')->assertOk();
+    }
+
+    public function test_temporary_password_change_rejects_an_incorrect_current_password(): void
+    {
+        $user = User::factory()->create(['must_change_password' => true]);
+        Sanctum::actingAs($user);
+
+        $this->postJson('/api/auth/change-password', [
+            'current_password' => 'incorrect-current-password',
+            'password' => 'replacement-password-2026',
+            'password_confirmation' => 'replacement-password-2026',
+        ])->assertUnprocessable()
+            ->assertJsonValidationErrors(['current_password']);
     }
 
     public function test_students_can_only_view_their_own_projects(): void

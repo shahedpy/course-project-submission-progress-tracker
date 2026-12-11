@@ -75,6 +75,15 @@ export const api = {
     }),
   me: () => apiRequest<{ user: User }>('/auth/me'),
   logout: () => apiRequest<{ message: string }>('/auth/logout', { method: 'POST' }),
+  changePassword: (currentPassword: string, password: string, passwordConfirmation: string) =>
+    apiRequest<{ user: User }>('/auth/change-password', {
+      method: 'POST',
+      body: {
+        current_password: currentPassword,
+        password,
+        password_confirmation: passwordConfirmation,
+      },
+    }),
   dashboard: () => apiRequest<DashboardData>('/dashboard'),
   projects: () => apiRequest<{ projects: Project[] }>('/projects'),
   courses: () => apiRequest<{ courses: Course[] }>('/courses'),

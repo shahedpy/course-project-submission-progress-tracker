@@ -18,22 +18,25 @@ class DatabaseSeeder extends Seeder
 
         $adminConfig = config('cpspt.admin');
         $password = $adminConfig['password'];
-        if ($password === null || $password === '') {
-            return;
-        }
-        if (strlen($password) < 16) {
-            throw new LogicException('CPSPT_ADMIN_PASSWORD must be at least 16 characters.');
+        if ($password !== null && $password !== '') {
+            if (strlen($password) < 16) {
+                throw new LogicException('CPSPT_ADMIN_PASSWORD must be at least 16 characters.');
+            }
+
+            $admin = User::updateOrCreate(
+                ['username' => $adminConfig['username']],
+                [
+                    'name' => $adminConfig['name'],
+                    'email' => $adminConfig['email'],
+                    'password' => $password,
+                ],
+            );
+            $admin->role = User::ADMIN;
+            $admin->save();
         }
 
-        $admin = User::updateOrCreate(
-            ['username' => $adminConfig['username']],
-            [
-                'name' => $adminConfig['name'],
-                'email' => $adminConfig['email'],
-                'password' => $password,
-            ],
-        );
-        $admin->role = User::ADMIN;
-        $admin->save();
+        if (config('cpspt.bubt_data_path') || config('cpspt.bubt_student_csv_path')) {
+            $this->call(BubtAccountSeeder::class);
+        }
     }
 }

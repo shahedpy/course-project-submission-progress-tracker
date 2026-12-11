@@ -17,7 +17,7 @@ class UserController extends Controller
         ]);
 
         $users = User::query()
-            ->select(['id', 'name', 'username', 'student_id', 'department', 'section', 'intake', 'role'])
+            ->select(['id', 'name', 'username', 'student_id', 'department', 'section', 'intake', 'designation', 'avatar_path', 'must_change_password', 'role'])
             ->when($validated['role'] ?? null, fn ($query, string $role) => $query->where('role', $role))
             ->orderBy('name')
             ->get();
@@ -39,6 +39,7 @@ class UserController extends Controller
             'department' => ['required_if:role,student', 'nullable', 'string', 'max:100'],
             'section' => ['required_if:role,student', 'nullable', 'string', 'max:50'],
             'intake' => ['required_if:role,student', 'nullable', 'string', 'max:20'],
+            'designation' => ['nullable', 'string', 'max:100'],
         ]);
 
         $user = User::create($validated);

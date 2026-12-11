@@ -15,6 +15,9 @@ export interface User {
   department: string | null
   section: string | null
   intake: string | null
+  designation?: string | null
+  avatar_url?: string | null
+  must_change_password: boolean
   role: UserRole
 }
 

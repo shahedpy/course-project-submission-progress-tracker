@@ -24,7 +24,7 @@ import type {
   ProjectStatus,
   User,
 } from '@/lib/types'
-import { Avatar, AvatarFallback } from '@/components/ui/avatar'
+import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import {
@@ -46,6 +46,14 @@ import { Label } from '@/components/ui/label'
 import { Progress } from '@/components/ui/progress'
 import { Separator } from '@/components/ui/separator'
 import { Skeleton } from '@/components/ui/skeleton'
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from '@/components/ui/table'
 import { Textarea } from '@/components/ui/textarea'
 
 type Page = 'overview' | 'projects' | 'courses' | 'deadlines' | 'users'
@@ -201,6 +209,65 @@ function AuthScreen({
           </CardContent>
         </Card>
       </section>
+    </main>
+  )
+}
+
+function PasswordChangeScreen({
+  onChangePassword,
+}: {
+  onChangePassword: (
+    currentPassword: string,
+    password: string,
+    passwordConfirmation: string,
+  ) => Promise<void>
+}) {
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    const form = new FormData(event.currentTarget)
+    setBusy(true)
+    setError(null)
+    try {
+      await onChangePassword(
+        String(form.get('current_password')),
+        String(form.get('password')),
+        String(form.get('password_confirmation')),
+      )
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : 'The password could not be changed.')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <main className="flex min-h-screen items-center justify-center bg-muted/30 px-5 py-12">
+      <Card className="w-full max-w-md">
+        <CardHeader>
+          <CardTitle>Set a new password</CardTitle>
+          <CardDescription>
+            Change your temporary password before continuing to your workspace.
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          <form className="space-y-4" onSubmit={submit}>
+            <Field label="Temporary password" name="current_password" type="password" autoComplete="current-password" />
+            <Field label="New password (at least 12 characters)" name="password" type="password" minLength={12} autoComplete="new-password" />
+            <Field label="Confirm new password" name="password_confirmation" type="password" minLength={12} autoComplete="new-password" />
+            {error && (
+              <p role="alert" className="rounded-lg bg-destructive/10 p-3 text-sm text-destructive">
+                {error}
+              </p>
+            )}
+            <Button className="w-full" disabled={busy} type="submit">
+              {busy ? 'Please wait…' : 'Change password'}
+            </Button>
+          </form>
+        </CardContent>
+      </Card>
     </main>
   )
 }
@@ -380,6 +447,7 @@ export default function App() {
   const [courses, setCourses] = useState<Course[]>([])
   const [deadlines, setDeadlines] = useState<Deadline[]>([])
   const [staffUsers, setStaffUsers] = useState<User[]>([])
+  const [userRoleFilter, setUserRoleFilter] = useState<'all' | 'student' | 'supervisor'>('all')
   const [accountDialogOpen, setAccountDialogOpen] = useState(false)
   const [newAccountRole, setNewAccountRole] = useState<'student' | 'supervisor'>('student')
   const [projectDialogOpen, setProjectDialogOpen] = useState(false)
@@ -395,6 +463,9 @@ export default function App() {
   const [reviewStatus, setReviewStatus] = useState<ProjectStatus>('under_review')
   const [selectedCourse, setSelectedCourse] = useState<Course | null>(null)
   const [saving, setSaving] = useState(false)
+  const visibleStaffUsers = staffUsers.filter((item) =>
+    item.role !== 'admin' && (userRoleFilter === 'all' || item.role === userRoleFilter),
+  )
 
   useEffect(() => {
     if (!token) {
@@ -420,7 +491,7 @@ export default function App() {
   }, [token])
 
   const loadWorkspace = useCallback(async () => {
-    if (!user) return
+    if (!user || user.must_change_password) return
     setWorkspaceLoading(true)
     try {
       const [dashboardData, projectData, courseData, deadlineData] =
@@ -688,6 +759,17 @@ export default function App() {
         onLogin={(login, password) =>
           authenticate(() => api.login(login, password))
         }
+      />
+    )
+  }
+
+  if (user.must_change_password) {
+    return (
+      <PasswordChangeScreen
+        onChangePassword={async (currentPassword, password, passwordConfirmation) => {
+          const result = await api.changePassword(currentPassword, password, passwordConfirmation)
+          setUser(result.user)
+        }}
       />
     )
   }
@@ -1014,25 +1096,71 @@ export default function App() {
               {workspaceLoading ? (
                 <Skeleton className="h-80 w-full" />
               ) : staffUsers.some((item) => item.role !== 'admin') ? (
-                <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-                  {staffUsers.filter((item) => item.role !== 'admin').map((item) => (
-                    <Card key={item.id}>
-                      <CardContent className="flex items-start gap-3 p-5">
-                        <Avatar>
-                          <AvatarFallback>{initials(item.name)}</AvatarFallback>
-                        </Avatar>
-                        <div className="min-w-0">
-                          <p className="font-medium">{item.name}</p>
-                          <p className="mt-1 truncate text-sm text-muted-foreground">@{item.username}</p>
-                          <p className="mt-2 text-xs text-muted-foreground">
-                            {item.role === 'student' ? studentDetails(item) : 'Supervisor'}
-                          </p>
-                          <Badge className="mt-3" variant="secondary">{item.role}</Badge>
-                        </div>
-                      </CardContent>
-                    </Card>
-                  ))}
-                </div>
+                <>
+                  <div className="mb-4 flex items-center gap-3">
+                    <Label htmlFor="user-role-filter" className="text-sm text-muted-foreground">Filter by role</Label>
+                    <select
+                      id="user-role-filter"
+                      value={userRoleFilter}
+                      onChange={(event) => {
+                        const value = event.currentTarget.value
+                        if (value === 'all' || value === 'student' || value === 'supervisor') {
+                          setUserRoleFilter(value)
+                        }
+                      }}
+                      className="h-9 w-44 rounded-md border bg-background px-3 text-sm"
+                    >
+                      <option value="all">All roles</option>
+                      <option value="student">Students</option>
+                      <option value="supervisor">Supervisors</option>
+                    </select>
+                  </div>
+                  {visibleStaffUsers.length ? (
+                    <div className="rounded-xl border bg-card">
+                      <Table className="min-w-[900px]">
+                        <TableHeader>
+                          <TableRow className="bg-muted/40 hover:bg-muted/40">
+                            <TableHead>Account</TableHead>
+                            <TableHead>Username</TableHead>
+                            <TableHead>Role</TableHead>
+                            <TableHead>Student ID</TableHead>
+                            <TableHead>Department</TableHead>
+                            <TableHead>Section</TableHead>
+                            <TableHead>Intake</TableHead>
+                            <TableHead>Designation</TableHead>
+                          </TableRow>
+                        </TableHeader>
+                        <TableBody>
+                          {visibleStaffUsers.map((item) => (
+                            <TableRow key={item.id}>
+                              <TableCell>
+                                <div className="flex min-w-48 items-center gap-3">
+                                  <Avatar className="size-9">
+                                    <AvatarImage alt="" src={item.avatar_url ?? undefined} />
+                                    <AvatarFallback>{initials(item.name)}</AvatarFallback>
+                                  </Avatar>
+                                  <span className="font-medium">{item.name}</span>
+                                </div>
+                              </TableCell>
+                              <TableCell className="text-muted-foreground">@{item.username}</TableCell>
+                              <TableCell><Badge variant="secondary">{item.role}</Badge></TableCell>
+                              <TableCell>{item.student_id ?? '—'}</TableCell>
+                              <TableCell>{item.department ?? '—'}</TableCell>
+                              <TableCell>{item.section ?? '—'}</TableCell>
+                              <TableCell>{item.intake ?? '—'}</TableCell>
+                              <TableCell>{item.designation ?? '—'}</TableCell>
+                            </TableRow>
+                          ))}
+                        </TableBody>
+                      </Table>
+                    </div>
+                  ) : (
+                    <EmptyState
+                      title={`No ${userRoleFilter} accounts`}
+                      description="Choose another role filter to see more accounts."
+                    />
+                  )}
+                </>
               ) : (
                 <EmptyState title="No accounts yet" description="Create student or supervisor accounts to get started." />
               )}

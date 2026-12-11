@@ -6,6 +6,7 @@ use App\Http\Controllers\Api\DashboardController;
 use App\Http\Controllers\Api\DeadlineController;
 use App\Http\Controllers\Api\ProjectController;
 use App\Http\Controllers\Api\UserController;
+use App\Http\Middleware\EnsurePasswordChanged;
 use Illuminate\Support\Facades\Route;
 
 Route::prefix('auth')->group(function (): void {
@@ -15,25 +16,29 @@ Route::prefix('auth')->group(function (): void {
 Route::middleware('auth:sanctum')->group(function (): void {
     Route::post('/auth/logout', [AuthController::class, 'logout']);
     Route::get('/auth/me', [AuthController::class, 'me']);
-    Route::get('/dashboard', [DashboardController::class, 'show']);
-    Route::get('/users', [UserController::class, 'index']);
-    Route::post('/users', [UserController::class, 'store']);
+    Route::post('/auth/change-password', [AuthController::class, 'changePassword']);
 
-    Route::get('/courses', [CourseController::class, 'index']);
-    Route::post('/courses', [CourseController::class, 'store']);
-    Route::put('/courses/{course}', [CourseController::class, 'update']);
-    Route::put('/courses/{course}/users/{user}', [CourseController::class, 'assign']);
+    Route::middleware(EnsurePasswordChanged::class)->group(function (): void {
+        Route::get('/dashboard', [DashboardController::class, 'show']);
+        Route::get('/users', [UserController::class, 'index']);
+        Route::post('/users', [UserController::class, 'store']);
 
-    Route::get('/projects', [ProjectController::class, 'index']);
-    Route::post('/projects', [ProjectController::class, 'store']);
-    Route::get('/projects/{project}', [ProjectController::class, 'show']);
-    Route::put('/projects/{project}', [ProjectController::class, 'update']);
-    Route::post('/projects/{project}/submissions', [ProjectController::class, 'submit']);
-    Route::post('/projects/{project}/reports', [ProjectController::class, 'report']);
-    Route::post('/projects/{project}/review', [ProjectController::class, 'review']);
-    Route::get('/submissions/{submission}/file', [ProjectController::class, 'download']);
+        Route::get('/courses', [CourseController::class, 'index']);
+        Route::post('/courses', [CourseController::class, 'store']);
+        Route::put('/courses/{course}', [CourseController::class, 'update']);
+        Route::put('/courses/{course}/users/{user}', [CourseController::class, 'assign']);
 
-    Route::get('/deadlines', [DeadlineController::class, 'index']);
-    Route::post('/deadlines', [DeadlineController::class, 'store']);
-    Route::put('/deadlines/{deadline}', [DeadlineController::class, 'update']);
+        Route::get('/projects', [ProjectController::class, 'index']);
+        Route::post('/projects', [ProjectController::class, 'store']);
+        Route::get('/projects/{project}', [ProjectController::class, 'show']);
+        Route::put('/projects/{project}', [ProjectController::class, 'update']);
+        Route::post('/projects/{project}/submissions', [ProjectController::class, 'submit']);
+        Route::post('/projects/{project}/reports', [ProjectController::class, 'report']);
+        Route::post('/projects/{project}/review', [ProjectController::class, 'review']);
+        Route::get('/submissions/{submission}/file', [ProjectController::class, 'download']);
+
+        Route::get('/deadlines', [DeadlineController::class, 'index']);
+        Route::post('/deadlines', [DeadlineController::class, 'store']);
+        Route::put('/deadlines/{deadline}', [DeadlineController::class, 'update']);
+    });
 });
