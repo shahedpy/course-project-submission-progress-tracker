@@ -114,13 +114,26 @@ class ProjectWorkflowTest extends TestCase
 
         $this->postJson('/api/auth/change-password', [
             'current_password' => 'password',
-            'password' => 'replacement-password-2026',
-            'password_confirmation' => 'replacement-password-2026',
+            'password' => 'newpass8',
+            'password_confirmation' => 'newpass8',
         ])->assertOk()
             ->assertJsonPath('user.must_change_password', false);
 
-        $this->assertTrue(Hash::check('replacement-password-2026', $user->fresh()->password));
+        $this->assertTrue(Hash::check('newpass8', $user->fresh()->password));
         $this->getJson('/api/dashboard')->assertOk();
+    }
+
+    public function test_temporary_password_change_requires_at_least_eight_characters(): void
+    {
+        $user = User::factory()->create(['must_change_password' => true]);
+        Sanctum::actingAs($user);
+
+        $this->postJson('/api/auth/change-password', [
+            'current_password' => 'password',
+            'password' => 'pass123',
+            'password_confirmation' => 'pass123',
+        ])->assertUnprocessable()
+            ->assertJsonValidationErrors(['password']);
     }
 
     public function test_temporary_password_change_rejects_an_incorrect_current_password(): void

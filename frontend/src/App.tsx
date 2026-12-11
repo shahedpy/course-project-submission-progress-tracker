@@ -255,8 +255,8 @@ function PasswordChangeScreen({
         <CardContent>
           <form className="space-y-4" onSubmit={submit}>
             <Field label="Temporary password" name="current_password" type="password" autoComplete="current-password" />
-            <Field label="New password (at least 12 characters)" name="password" type="password" minLength={12} autoComplete="new-password" />
-            <Field label="Confirm new password" name="password_confirmation" type="password" minLength={12} autoComplete="new-password" />
+            <Field label="New password (at least 8 characters)" name="password" type="password" minLength={8} autoComplete="new-password" />
+            <Field label="Confirm new password" name="password_confirmation" type="password" minLength={8} autoComplete="new-password" />
             {error && (
               <p role="alert" className="rounded-lg bg-destructive/10 p-3 text-sm text-destructive">
                 {error}
