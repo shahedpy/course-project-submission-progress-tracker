@@ -15,6 +15,7 @@ import {
   Pencil,
   Plus,
   ShieldCheck,
+  UserRound,
   Users,
 } from 'lucide-react'
 import { api, apiRequest, downloadSubmission, tokenKey } from '@/lib/api'
@@ -58,7 +59,7 @@ import {
 } from '@/components/ui/table'
 import { Textarea } from '@/components/ui/textarea'
 
-type Page = 'overview' | 'projects' | 'courses' | 'deadlines' | 'users'
+type Page = 'overview' | 'projects' | 'courses' | 'deadlines' | 'users' | 'profile'
 type ProjectAction = 'submit' | 'report' | 'review' | null
 
 const navigation: { id: Page; label: string; icon: typeof LayoutDashboard }[] = [
@@ -67,6 +68,7 @@ const navigation: { id: Page; label: string; icon: typeof LayoutDashboard }[] = 
   { id: 'courses', label: 'Courses', icon: BookOpen },
   { id: 'deadlines', label: 'Deadlines', icon: CalendarDays },
   { id: 'users', label: 'Users', icon: Users },
+  { id: 'profile', label: 'Profile', icon: UserRound },
 ]
 
 const statusNames: Record<ProjectStatus, string> = {
@@ -1058,27 +1060,22 @@ export default function App() {
             </div>
           </div>
           <div className="flex items-center gap-3">
-            <div className="hidden text-right sm:block">
-              <p className="text-sm font-medium">{user.name}</p>
-              <p className="text-xs text-muted-foreground">
-                {user.role === 'student' ? studentDetails(user) : user.role}
-              </p>
-            </div>
-            <Avatar className="size-9">
-              <AvatarFallback>{initials(user.name)}</AvatarFallback>
-            </Avatar>
-            <Button
-              aria-label="Change password"
-              onClick={() => {
-                setPasswordChangeError(null)
-                setPasswordDialogOpen(true)
-              }}
-              size="sm"
-              variant="outline"
+            <button
+              type="button"
+              aria-label="Open profile"
+              onClick={() => setPage('profile')}
+              className="flex items-center gap-3 rounded-lg px-2 py-1 text-right transition-colors hover:bg-muted"
             >
-              <KeyRound />
-              <span className="hidden sm:inline">Change password</span>
-            </Button>
+              <span className="hidden sm:block">
+                <span className="block text-sm font-medium">{user.name}</span>
+                <span className="block text-xs text-muted-foreground">
+                  {user.role === 'student' ? studentDetails(user) : user.role}
+                </span>
+              </span>
+              <Avatar className="size-9">
+                <AvatarFallback>{initials(user.name)}</AvatarFallback>
+              </Avatar>
+            </button>
             <Button
               aria-label="Sign out"
               onClick={() => void logout()}
@@ -1115,6 +1112,89 @@ export default function App() {
                 ×
               </Button>
             </div>
+          )}
+
+          {page === 'profile' && (
+            <>
+              <PageHeading
+                eyebrow="Account"
+                title="Profile"
+                description="View your account details and manage your password."
+              />
+              <div className="grid gap-6 lg:grid-cols-[minmax(0,1.3fr)_minmax(280px,0.7fr)]">
+                <Card>
+                  <CardHeader>
+                    <div className="flex items-center gap-4">
+                      <Avatar className="size-14">
+                        <AvatarImage alt="" src={user.avatar_url ?? undefined} />
+                        <AvatarFallback>{initials(user.name)}</AvatarFallback>
+                      </Avatar>
+                      <div className="min-w-0">
+                        <CardTitle className="truncate text-xl">{user.name}</CardTitle>
+                        <CardDescription className="mt-1">@{user.username}</CardDescription>
+                      </div>
+                      <Badge variant="secondary" className="ml-auto capitalize">{user.role}</Badge>
+                    </div>
+                  </CardHeader>
+                  <CardContent className="grid gap-x-8 gap-y-5 sm:grid-cols-2">
+                    <div>
+                      <p className="text-xs text-muted-foreground">Email</p>
+                      <p className="mt-1 break-all text-sm font-medium">{user.email || 'Not provided'}</p>
+                    </div>
+                    {user.role === 'student' && (
+                      <>
+                        <div>
+                          <p className="text-xs text-muted-foreground">Student ID</p>
+                          <p className="mt-1 text-sm font-medium">{user.student_id || 'Not provided'}</p>
+                        </div>
+                        <div>
+                          <p className="text-xs text-muted-foreground">Department</p>
+                          <p className="mt-1 text-sm font-medium">{user.department || 'Not provided'}</p>
+                        </div>
+                        <div>
+                          <p className="text-xs text-muted-foreground">Section</p>
+                          <p className="mt-1 text-sm font-medium">{user.section || 'Not provided'}</p>
+                        </div>
+                        <div>
+                          <p className="text-xs text-muted-foreground">Intake</p>
+                          <p className="mt-1 text-sm font-medium">{user.intake || 'Not provided'}</p>
+                        </div>
+                      </>
+                    )}
+                    {user.role === 'supervisor' && (
+                      <>
+                        <div>
+                          <p className="text-xs text-muted-foreground">Department</p>
+                          <p className="mt-1 text-sm font-medium">{user.department || 'Not provided'}</p>
+                        </div>
+                        <div>
+                          <p className="text-xs text-muted-foreground">Designation</p>
+                          <p className="mt-1 text-sm font-medium">{user.designation || 'Not provided'}</p>
+                        </div>
+                      </>
+                    )}
+                  </CardContent>
+                </Card>
+                <Card>
+                  <CardHeader>
+                    <div className="grid size-10 place-items-center rounded-lg bg-primary/10 text-primary">
+                      <ShieldCheck className="size-5" />
+                    </div>
+                    <CardTitle>Account security</CardTitle>
+                    <CardDescription>Update your password to keep your account secure.</CardDescription>
+                  </CardHeader>
+                  <CardContent>
+                    <Button onClick={() => {
+                      setPasswordChangeError(null)
+                      setPasswordDialogOpen(true)
+                    }}>
+                      <KeyRound />
+                      Change password
+                    </Button>
+                  </CardContent>
+                </Card>
+              </div>
+            </>
           )}
 
           {page === 'overview' && (
