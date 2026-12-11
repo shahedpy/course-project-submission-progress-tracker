@@ -16,6 +16,7 @@ class Project extends Model
     public function supervisor()      { return $this->belongsTo(User::class, 'supervisor_id'); }
     public function submissions()     { return $this->hasMany(Submission::class)->latest('submitted_at'); }
     public function progressReports() { return $this->hasMany(ProgressReport::class)->latest('report_date'); }
+    public function documentRequirements() { return $this->hasMany(ProjectDocumentRequirement::class)->oldest(); }
     public function evaluations()     { return $this->hasMany(Evaluation::class)->latest(); }
     public function deadlines()       { return $this->hasMany(Deadline::class); }
     public function statusHistory()   { return $this->hasMany(ProjectStatusHistory::class)->latest('created_at'); }

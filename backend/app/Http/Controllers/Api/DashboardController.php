@@ -15,7 +15,13 @@ class DashboardController extends Controller
     {
         $user = $request->user();
         $projects = Project::query()
-            ->with(['course:id,code,title', 'owner:id,name', 'supervisor:id,name'])
+            ->with([
+                'course:id,code,title',
+                'owner:id,name',
+                'supervisor:id,name',
+                'documentRequirements.latestSubmission.submitter:id,name',
+                'documentRequirements.latestSubmission.reviewer:id,name',
+            ])
             ->when($user->isStudent(), fn (Builder $query) => $query->where('owner_id', $user->id))
             ->when($user->isSupervisor(), fn (Builder $query) => $query->where(function (Builder $query) use ($user): void {
                 $query->where('supervisor_id', $user->id)

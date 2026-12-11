@@ -5,6 +5,7 @@ use App\Http\Controllers\Api\CourseController;
 use App\Http\Controllers\Api\DashboardController;
 use App\Http\Controllers\Api\DeadlineController;
 use App\Http\Controllers\Api\ProjectController;
+use App\Http\Controllers\Api\ProjectDocumentController;
 use App\Http\Controllers\Api\UserController;
 use App\Http\Middleware\EnsurePasswordChanged;
 use Illuminate\Support\Facades\Route;
@@ -38,6 +39,11 @@ Route::middleware('auth:sanctum')->group(function (): void {
         Route::post('/projects/{project}/reports', [ProjectController::class, 'report']);
         Route::post('/projects/{project}/review', [ProjectController::class, 'review']);
         Route::get('/submissions/{submission}/file', [ProjectController::class, 'download']);
+        Route::post('/projects/{project}/document-requirements', [ProjectDocumentController::class, 'storeRequirement']);
+        Route::post('/project-document-requirements/{requirement}/submissions', [ProjectDocumentController::class, 'submit']);
+        Route::get('/project-document-requirements/{requirement}/example', [ProjectDocumentController::class, 'downloadExample']);
+        Route::post('/project-document-submissions/{submission}/review', [ProjectDocumentController::class, 'review']);
+        Route::get('/project-document-submissions/{submission}/file', [ProjectDocumentController::class, 'downloadSubmission']);
 
         Route::get('/deadlines', [DeadlineController::class, 'index']);
         Route::post('/deadlines', [DeadlineController::class, 'store']);

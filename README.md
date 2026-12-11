@@ -52,8 +52,9 @@ Vite proxies `/api` to `http://127.0.0.1:8000` by default. Set `VITE_BACKEND_URL
 4. Students submit a document or source URL and add dated progress reports.
 5. Assigned supervisors review submissions, record feedback and scores, and update project status.
 6. Administrators and assigned supervisors can create course or project deadlines.
+7. After a project is approved, its administrator or assigned supervisor can define required papers, choose each paper's file type, and optionally attach a format example. Students upload each requested paper; supervisors can approve it or request a revision without changing the project's approved status.
 
-Public registration is disabled. Account creation and course assignments are restricted to administrators. Uploaded documents are stored on Laravel's private disk and downloads require project access.
+Public registration is disabled. Account creation and course assignments are restricted to administrators. Uploaded documents and paper examples are stored on Laravel's private disk and downloads require project access. Paper uploads accept PDF, DOC, DOCX, ZIP, or TXT files up to 10 MB, with each required paper's selected format enforced.
 
 ## Checks
 

@@ -48,21 +48,29 @@ export async function apiRequest<T>(path: string, options: ApiOptions = {}): Pro
 }
 
 export async function downloadSubmission(id: number, storedPath: string): Promise<void> {
+  const extension = storedPath.split('.').pop() || 'file'
+  await downloadProtectedFile(`/submissions/${id}/file`, `submission-${id}.${extension}`)
+}
+
+export async function downloadProjectDocumentFile(path: string, fileName: string): Promise<void> {
+  await downloadProtectedFile(path, fileName)
+}
+
+async function downloadProtectedFile(path: string, fileName: string): Promise<void> {
   const headers = new Headers()
   const token = sessionStorage.getItem(tokenKey)
   if (token) headers.set('Authorization', `Bearer ${token}`)
 
-  const response = await fetch(`${apiBase}/submissions/${id}/file`, { headers })
+  const response = await fetch(`${apiBase}${path}`, { headers })
   if (!response.ok) {
     const payload = (await response.json()) as { message?: string }
     throw new Error(payload.message || 'The file could not be downloaded.')
   }
 
-  const extension = storedPath.split('.').pop() || 'file'
   const objectUrl = URL.createObjectURL(await response.blob())
   const link = document.createElement('a')
   link.href = objectUrl
-  link.download = `submission-${id}.${extension}`
+  link.download = fileName
   link.click()
   URL.revokeObjectURL(objectUrl)
 }

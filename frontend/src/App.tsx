@@ -18,12 +18,14 @@ import {
   UserRound,
   Users,
 } from 'lucide-react'
-import { api, apiRequest, downloadSubmission, tokenKey } from '@/lib/api'
+import { api, apiRequest, downloadProjectDocumentFile, downloadSubmission, tokenKey } from '@/lib/api'
 import type {
   Course,
   DashboardData,
   Deadline,
   Project,
+  ProjectDocumentRequirement,
+  ProjectDocumentSubmission,
   ProjectStatus,
   User,
 } from '@/lib/types'
@@ -423,12 +425,14 @@ function ProjectCard({
   onAction,
   onEdit,
   onDownload,
+  onUpdated,
 }: {
   project: Project
   role: User['role']
   onAction: (project: Project, action: Exclude<ProjectAction, null>) => void
   onEdit: (project: Project) => void
   onDownload: (id: number, storedPath: string) => void
+  onUpdated: () => Promise<void>
 }) {
   const canSubmit = role === 'student' && ['pending', 'rejected'].includes(project.status)
   const canEdit = role === 'student' && ['pending', 'rejected'].includes(project.status)
@@ -485,6 +489,10 @@ function ProjectCard({
             ))}
           </div>
         ) : null}
+        {project.status === 'approved'
+          && (role !== 'student' || (project.document_requirements?.length ?? 0) > 0) && (
+            <ProjectDocumentsPanel project={project} role={role} onUpdated={onUpdated} />
+          )}
         <div className="flex flex-wrap items-center gap-2">
           {sourceUrl && (
             <Button asChild size="sm" variant="outline">
@@ -535,6 +543,345 @@ function ProjectCard({
         </div>
       </CardContent>
     </Card>
+  )
+}
+
+function ProjectDocumentsPanel({
+  project,
+  role,
+  onUpdated,
+}: {
+  project: Project
+  role: User['role']
+  onUpdated: () => Promise<void>
+}) {
+  const [dialog, setDialog] = useState<'requirement' | 'submit' | 'review' | null>(null)
+  const [selectedRequirement, setSelectedRequirement] = useState<ProjectDocumentRequirement | null>(null)
+  const [selectedSubmission, setSelectedSubmission] = useState<ProjectDocumentSubmission | null>(null)
+  const [requirementFileType, setRequirementFileType] = useState<ProjectDocumentRequirement['file_type']>('pdf')
+  const [reviewDecision, setReviewDecision] = useState<'approved' | 'revision_requested'>('approved')
+  const [error, setError] = useState<string | null>(null)
+  const [saving, setSaving] = useState(false)
+  const requirements = project.document_requirements ?? []
+  const canManage = role === 'admin' || role === 'supervisor'
+
+  async function saveRequirement(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    setSaving(true)
+    setError(null)
+    try {
+      await apiRequest(`/projects/${project.id}/document-requirements`, {
+        method: 'POST',
+        body: new FormData(event.currentTarget),
+      })
+      setDialog(null)
+      await onUpdated()
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : 'Could not add the required paper.')
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  async function submitPaper(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    if (!selectedRequirement) return
+    setSaving(true)
+    setError(null)
+    try {
+      await apiRequest(`/project-document-requirements/${selectedRequirement.id}/submissions`, {
+        method: 'POST',
+        body: new FormData(event.currentTarget),
+      })
+      setDialog(null)
+      setSelectedRequirement(null)
+      await onUpdated()
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : 'Could not upload the paper.')
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  async function reviewPaper(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    if (!selectedSubmission) return
+    setSaving(true)
+    setError(null)
+    const form = new FormData(event.currentTarget)
+    try {
+      await apiRequest(`/project-document-submissions/${selectedSubmission.id}/review`, {
+        method: 'POST',
+        body: {
+          status: reviewDecision,
+          feedback: String(form.get('feedback') ?? ''),
+        },
+      })
+      setDialog(null)
+      setSelectedSubmission(null)
+      await onUpdated()
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : 'Could not review the paper.')
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  async function downloadPaper(path: string, fileName: string) {
+    setError(null)
+    try {
+      await downloadProjectDocumentFile(path, fileName)
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : 'The paper could not be downloaded.')
+    }
+  }
+
+  return (
+    <section className="space-y-3 rounded-lg border bg-muted/20 p-3">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <p className="text-sm font-medium">Required papers</p>
+          <p className="text-xs text-muted-foreground">
+            {requirements.length
+              ? `${requirements.length} paper${requirements.length === 1 ? '' : 's'} requested`
+              : 'No papers have been requested yet.'}
+          </p>
+        </div>
+        {canManage && (
+          <Button size="sm" variant="outline" onClick={() => {
+            setError(null)
+            setDialog('requirement')
+          }}>
+            <Plus />
+            Add required paper
+          </Button>
+        )}
+      </div>
+
+      {error && (
+        <p role="alert" className="rounded-lg bg-destructive/10 p-3 text-xs text-destructive">
+          {error}
+        </p>
+      )}
+
+      {requirements.length > 0 && (
+        <ul className="space-y-2">
+          {requirements.map((requirement) => {
+            const latest = requirement.latest_submission
+            const statusLabel = latest?.status === 'revision_requested'
+              ? 'Revision requested'
+              : latest?.status === 'approved'
+                ? 'Approved'
+                : latest
+                  ? 'Submitted'
+                  : 'Not submitted'
+
+            return (
+              <li key={requirement.id} className="space-y-2 rounded-md border bg-background p-3">
+                <div className="flex flex-wrap items-start justify-between gap-2">
+                  <div className="min-w-0">
+                    <p className="text-sm font-medium">{requirement.title}</p>
+                    {requirement.description && (
+                      <p className="mt-1 whitespace-pre-wrap text-xs text-muted-foreground">
+                        {requirement.description}
+                      </p>
+                    )}
+                    <p className="mt-1 text-xs text-muted-foreground">
+                      Required format: {requirement.file_type.toUpperCase()}
+                    </p>
+                  </div>
+                  <Badge
+                    variant="outline"
+                    className={latest?.status === 'approved'
+                      ? 'border-emerald-200 bg-emerald-50 text-emerald-800'
+                      : latest?.status === 'revision_requested'
+                        ? 'border-amber-200 bg-amber-50 text-amber-800'
+                        : undefined}
+                  >
+                    {statusLabel}
+                  </Badge>
+                </div>
+                {latest?.feedback && (
+                  <p className="rounded-md bg-muted/60 p-2 text-xs">
+                    <span className="font-medium">Supervisor feedback: </span>
+                    {latest.feedback}
+                  </p>
+                )}
+                {latest && (
+                  <p className="text-xs text-muted-foreground">
+                    {latest.file_name} · {formatDate(latest.created_at)}
+                  </p>
+                )}
+                <div className="flex flex-wrap gap-2">
+                  {requirement.example_file_name && (
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      onClick={() => void downloadPaper(
+                        `/project-document-requirements/${requirement.id}/example`,
+                        requirement.example_file_name!,
+                      )}
+                    >
+                      <FileText />
+                      Download example
+                    </Button>
+                  )}
+                  {latest && (
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      onClick={() => void downloadPaper(
+                        `/project-document-submissions/${latest.id}/file`,
+                        latest.file_name,
+                      )}
+                    >
+                      <FileText />
+                      Download uploaded paper
+                    </Button>
+                  )}
+                  {role === 'student' && (!latest || latest.status === 'revision_requested') && (
+                    <Button size="sm" onClick={() => {
+                      setSelectedRequirement(requirement)
+                      setError(null)
+                      setDialog('submit')
+                    }}>
+                      {latest ? 'Upload revision' : 'Upload paper'}
+                    </Button>
+                  )}
+                  {canManage && latest?.status === 'submitted' && (
+                    <Button size="sm" onClick={() => {
+                      setSelectedSubmission(latest)
+                      setReviewDecision('approved')
+                      setError(null)
+                      setDialog('review')
+                    }}>
+                      Review paper
+                    </Button>
+                  )}
+                </div>
+              </li>
+            )
+          })}
+        </ul>
+      )}
+
+      <Dialog open={dialog !== null} onOpenChange={(open) => {
+        if (!open) {
+          setDialog(null)
+          setError(null)
+        }
+      }}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>
+              {dialog === 'requirement'
+                ? 'Add a required paper'
+                : dialog === 'submit'
+                  ? `Upload ${selectedRequirement?.title ?? 'paper'}`
+                  : 'Review submitted paper'}
+            </DialogTitle>
+            <DialogDescription>
+              {dialog === 'requirement'
+                ? 'Tell the student what to provide. An example file is optional.'
+                : dialog === 'submit'
+                  ? `Upload the requested ${selectedRequirement?.file_type.toUpperCase() ?? ''} file (up to 10 MB).`
+                  : 'Approve the paper or request a revision with feedback.'}
+            </DialogDescription>
+          </DialogHeader>
+
+          {dialog === 'requirement' && (
+            <form className="space-y-4" onSubmit={saveRequirement}>
+              <Field label="Paper name" name="title" maxLength={255} />
+              <div className="space-y-2">
+                <Label htmlFor="document_requirement_description">Instructions</Label>
+                <Textarea id="document_requirement_description" name="description" maxLength={5000} />
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="document_requirement_file_type">Required file type</Label>
+                <select
+                  id="document_requirement_file_type"
+                  name="file_type"
+                  value={requirementFileType}
+                  onChange={(event) => setRequirementFileType(event.currentTarget.value as ProjectDocumentRequirement['file_type'])}
+                  className="h-9 w-full rounded-md border bg-background px-3 text-sm"
+                  required
+                >
+                  <option value="pdf">PDF</option>
+                  <option value="doc">DOC</option>
+                  <option value="docx">DOCX</option>
+                  <option value="zip">ZIP</option>
+                  <option value="txt">TXT</option>
+                </select>
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="document_requirement_example">Example or format file (optional)</Label>
+                <Input
+                  id="document_requirement_example"
+                  name="example_file"
+                  type="file"
+                  accept={`.${requirementFileType}`}
+                />
+              </div>
+              {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
+              <Button className="w-full" disabled={saving} type="submit">
+                {saving ? 'Saving…' : 'Add required paper'}
+              </Button>
+            </form>
+          )}
+
+          {dialog === 'submit' && (
+            <form className="space-y-4" onSubmit={submitPaper}>
+              <div className="space-y-2">
+                <Label htmlFor="required_paper_document">Paper file</Label>
+                <Input
+                  id="required_paper_document"
+                  name="document"
+                  type="file"
+                  accept={selectedRequirement ? `.${selectedRequirement.file_type}` : undefined}
+                  required
+                />
+              </div>
+              {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
+              <Button className="w-full" disabled={saving} type="submit">
+                {saving ? 'Uploading…' : 'Submit paper'}
+              </Button>
+            </form>
+          )}
+
+          {dialog === 'review' && (
+            <form className="space-y-4" onSubmit={reviewPaper}>
+              <div className="space-y-2">
+                <Label htmlFor="paper_review_decision">Decision</Label>
+                <select
+                  id="paper_review_decision"
+                  value={reviewDecision}
+                  onChange={(event) => setReviewDecision(event.currentTarget.value as 'approved' | 'revision_requested')}
+                  className="h-9 w-full rounded-md border bg-background px-3 text-sm"
+                >
+                  <option value="approved">Approve paper</option>
+                  <option value="revision_requested">Request revision</option>
+                </select>
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="paper_review_feedback">
+                  Feedback{reviewDecision === 'revision_requested' ? ' (required)' : ' (optional)'}
+                </Label>
+                <Textarea
+                  id="paper_review_feedback"
+                  name="feedback"
+                  maxLength={5000}
+                  required={reviewDecision === 'revision_requested'}
+                />
+              </div>
+              {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
+              <Button className="w-full" disabled={saving} type="submit">
+                {saving ? 'Saving…' : 'Save review'}
+              </Button>
+            </form>
+          )}
+        </DialogContent>
+      </Dialog>
+    </section>
   )
 }
 
@@ -1242,7 +1589,7 @@ export default function App() {
                   ) : dashboard?.projects.length ? (
                     <div className="grid gap-4 md:grid-cols-2">
                       {dashboard.projects.slice(0, 4).map((project) => (
-                        <ProjectCard key={project.id} project={project} role={user.role} onEdit={(item) => {
+                        <ProjectCard key={project.id} project={project} role={user.role} onUpdated={loadWorkspace} onEdit={(item) => {
                           setEditingProject(item)
                           setProjectDialogOpen(true)
                         }} onDownload={(id, path) => void saveSubmissionDownload(id, path)} onAction={(item, action) => {
@@ -1302,7 +1649,7 @@ export default function App() {
               ) : visibleProjects.length ? (
                 <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
                   {visibleProjects.map((project) => (
-                    <ProjectCard key={project.id} project={project} role={user.role} onEdit={(item) => {
+                    <ProjectCard key={project.id} project={project} role={user.role} onUpdated={loadWorkspace} onEdit={(item) => {
                       setEditingProject(item)
                       setProjectDialogOpen(true)
                     }} onDownload={(id, path) => void saveSubmissionDownload(id, path)} onAction={(item, action) => {

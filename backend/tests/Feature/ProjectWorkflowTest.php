@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Models\Course;
 use App\Models\Project;
+use App\Models\ProjectDocumentRequirement;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
@@ -362,6 +363,122 @@ class ProjectWorkflowTest extends TestCase
 
         Sanctum::actingAs($otherStudent);
         $this->getJson('/api/submissions/'.$submission['id'].'/file')->assertNotFound();
+    }
+
+    public function test_approved_projects_support_required_paper_uploads_and_supervisor_review(): void
+    {
+        Storage::fake('local');
+        $admin = $this->makeUserWithRole(User::ADMIN);
+        $student = $this->makeUserWithRole(User::STUDENT);
+        $supervisor = $this->makeUserWithRole(User::SUPERVISOR);
+        $course = Course::create(['code' => 'CSE-474', 'title' => 'Web Database Programming']);
+        $course->users()->attach([
+            $student->id => ['role' => User::STUDENT],
+            $supervisor->id => ['role' => User::SUPERVISOR],
+        ]);
+        $project = $this->makeProject($course, $student, 'Approved Tracker');
+        $project->supervisor_id = $supervisor->id;
+        $project->status = 'approved';
+        $project->save();
+
+        Sanctum::actingAs($admin);
+        $requirementResponse = $this->postJson('/api/projects/'.$project->id.'/document-requirements', [
+            'title' => 'Final report',
+            'description' => 'Submit the signed final report.',
+            'file_type' => 'pdf',
+            'example_file' => UploadedFile::fake()->create('report-format.pdf', 20, 'application/pdf'),
+        ])->assertCreated()
+            ->assertJsonPath('requirement.title', 'Final report')
+            ->assertJsonPath('requirement.example_file_name', 'report-format.pdf');
+        $requirementId = $requirementResponse->json('requirement.id');
+        $this->assertDatabaseHas('project_document_requirements', [
+            'id' => $requirementId,
+            'project_id' => $project->id,
+        ]);
+        Storage::disk('local')->assertExists(
+            ProjectDocumentRequirement::query()->findOrFail($requirementId)->example_file_path,
+        );
+
+        Sanctum::actingAs($student);
+        $submissionResponse = $this->postJson('/api/project-document-requirements/'.$requirementId.'/submissions', [
+            'document' => UploadedFile::fake()->create('final-report.pdf', 40, 'application/pdf'),
+        ])->assertCreated()->assertJsonPath('submission.status', 'submitted');
+        $submissionId = $submissionResponse->json('submission.id');
+
+        $this->postJson('/api/project-document-requirements/'.$requirementId.'/submissions', [
+            'document' => UploadedFile::fake()->create('duplicate.pdf', 40, 'application/pdf'),
+        ])->assertUnprocessable();
+
+        Sanctum::actingAs($supervisor);
+        $this->postJson('/api/project-document-submissions/'.$submissionId.'/review', [
+            'status' => 'revision_requested',
+            'feedback' => 'Please add the supervisor signature.',
+        ])->assertOk()->assertJsonPath('submission.status', 'revision_requested');
+
+        Sanctum::actingAs($student);
+        $this->postJson('/api/project-document-requirements/'.$requirementId.'/submissions', [
+            'document' => UploadedFile::fake()->create('wrong-format.docx', 40, 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'),
+        ])->assertUnprocessable()->assertJsonValidationErrors('document');
+
+        $revisionResponse = $this->postJson('/api/project-document-requirements/'.$requirementId.'/submissions', [
+            'document' => UploadedFile::fake()->create('final-report-revised.pdf', 45, 'application/pdf'),
+        ])->assertCreated()->assertJsonPath('submission.status', 'submitted');
+        $this->assertNotSame($submissionId, $revisionResponse->json('submission.id'));
+
+        Sanctum::actingAs($supervisor);
+        $this->postJson('/api/project-document-submissions/'.$revisionResponse->json('submission.id').'/review', [
+            'status' => 'approved',
+        ])->assertOk()->assertJsonPath('submission.status', 'approved');
+        $this->assertDatabaseHas('projects', ['id' => $project->id, 'status' => 'approved']);
+        $this->getJson('/api/project-document-requirements/'.$requirementId.'/example')->assertOk();
+        $this->getJson('/api/project-document-submissions/'.$revisionResponse->json('submission.id').'/file')->assertOk();
+
+        Sanctum::actingAs($student);
+        $this->getJson('/api/projects')
+            ->assertOk()
+            ->assertJsonPath('projects.0.document_requirements.0.latest_submission.status', 'approved');
+        $this->getJson('/api/dashboard')
+            ->assertOk()
+            ->assertJsonPath('projects.0.document_requirements.0.latest_submission.status', 'approved');
+
+        $otherStudent = $this->makeUserWithRole(User::STUDENT);
+        Sanctum::actingAs($otherStudent);
+        $this->getJson('/api/project-document-requirements/'.$requirementId.'/example')->assertNotFound();
+        $this->getJson('/api/project-document-submissions/'.$revisionResponse->json('submission.id').'/file')->assertNotFound();
+    }
+
+    public function test_only_assigned_supervisors_or_admins_can_create_papers_for_approved_projects(): void
+    {
+        $student = $this->makeUserWithRole(User::STUDENT);
+        $supervisor = $this->makeUserWithRole(User::SUPERVISOR);
+        $otherSupervisor = $this->makeUserWithRole(User::SUPERVISOR);
+        $course = Course::create(['code' => 'CSE-474', 'title' => 'Web Database Programming']);
+        $course->users()->attach([
+            $student->id => ['role' => User::STUDENT],
+            $supervisor->id => ['role' => User::SUPERVISOR],
+        ]);
+        $project = $this->makeProject($course, $student, 'Tracker');
+        $project->status = 'approved';
+        $project->save();
+
+        Sanctum::actingAs($otherSupervisor);
+        $this->postJson('/api/projects/'.$project->id.'/document-requirements', [
+            'title' => 'Final report',
+            'file_type' => 'pdf',
+        ])->assertForbidden();
+
+        Sanctum::actingAs($supervisor);
+        $this->postJson('/api/projects/'.$project->id.'/document-requirements', [
+            'title' => 'Final report',
+            'file_type' => 'pdf',
+        ])->assertCreated();
+
+        $project->status = 'pending';
+        $project->save();
+        $this->postJson('/api/projects/'.$project->id.'/document-requirements', [
+            'title' => 'Another paper',
+            'file_type' => 'pdf',
+        ])->assertUnprocessable();
     }
 
     public function test_progress_report_rejects_out_of_range_completion(): void

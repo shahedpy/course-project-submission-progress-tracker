@@ -28,6 +28,8 @@ class ProjectController extends Controller
                 'supervisor:id,name',
                 'submissions',
                 'progressReports',
+                'documentRequirements.latestSubmission.submitter:id,name',
+                'documentRequirements.latestSubmission.reviewer:id,name',
                 'evaluations',
                 'deadlines',
             ])
@@ -77,6 +79,8 @@ class ProjectController extends Controller
                 'supervisor:id,name',
                 'submissions.submitter:id,name',
                 'progressReports.user:id,name',
+                'documentRequirements.latestSubmission.submitter:id,name',
+                'documentRequirements.latestSubmission.reviewer:id,name',
                 'evaluations.reviewer:id,name',
                 'deadlines',
                 'statusHistory.actor:id,name',

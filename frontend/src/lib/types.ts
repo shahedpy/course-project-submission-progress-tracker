@@ -70,9 +70,29 @@ export interface Project {
   supervisor: Pick<User, 'id' | 'name'> | null
   submissions: Submission[]
   progress_reports: ProgressReport[]
+  document_requirements?: ProjectDocumentRequirement[]
   evaluations: Evaluation[]
   deadlines: Deadline[]
   updated_at: string
+}
+
+export interface ProjectDocumentSubmission {
+  id: number
+  file_name: string
+  status: 'submitted' | 'approved' | 'revision_requested'
+  feedback: string | null
+  created_at: string
+  submitter?: Pick<User, 'id' | 'name'>
+  reviewer?: Pick<User, 'id' | 'name'> | null
+}
+
+export interface ProjectDocumentRequirement {
+  id: number
+  title: string
+  description: string | null
+  file_type: 'pdf' | 'doc' | 'docx' | 'zip' | 'txt'
+  example_file_name: string | null
+  latest_submission?: ProjectDocumentSubmission | null
 }
 
 export interface Deadline {
