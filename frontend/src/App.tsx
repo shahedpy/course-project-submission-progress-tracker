@@ -9,6 +9,7 @@ import {
   FileText,
   GitBranch,
   GraduationCap,
+  KeyRound,
   LayoutDashboard,
   LogOut,
   Pencil,
@@ -578,6 +579,9 @@ export default function App() {
   const [userRoleFilter, setUserRoleFilter] = useState<'all' | 'student' | 'supervisor'>('all')
   const [userSearch, setUserSearch] = useState('')
   const [accountDialogOpen, setAccountDialogOpen] = useState(false)
+  const [passwordDialogOpen, setPasswordDialogOpen] = useState(false)
+  const [passwordChangeError, setPasswordChangeError] = useState<string | null>(null)
+  const [passwordSaving, setPasswordSaving] = useState(false)
   const [newAccountRole, setNewAccountRole] = useState<'student' | 'supervisor'>('student')
   const [projectDialogOpen, setProjectDialogOpen] = useState(false)
   const [projectFormError, setProjectFormError] = useState<string | null>(null)
@@ -768,6 +772,29 @@ export default function App() {
       setNotice(error instanceof Error ? error.message : 'Could not save project update.')
     } finally {
       setSaving(false)
+    }
+  }
+
+  async function changePassword(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    const form = event.currentTarget
+    const values = new FormData(form)
+    setPasswordSaving(true)
+    setPasswordChangeError(null)
+
+    try {
+      await api.changePassword(
+        String(values.get('current_password')),
+        String(values.get('password')),
+        String(values.get('password_confirmation')),
+      )
+      form.reset()
+      setPasswordDialogOpen(false)
+      setNotice('Password changed successfully.')
+    } catch (error) {
+      setPasswordChangeError(error instanceof Error ? error.message : 'The password could not be changed.')
+    } finally {
+      setPasswordSaving(false)
     }
   }
 
@@ -1017,6 +1044,18 @@ export default function App() {
             <Avatar className="size-9">
               <AvatarFallback>{initials(user.name)}</AvatarFallback>
             </Avatar>
+            <Button
+              aria-label="Change password"
+              onClick={() => {
+                setPasswordChangeError(null)
+                setPasswordDialogOpen(true)
+              }}
+              size="sm"
+              variant="outline"
+            >
+              <KeyRound />
+              <span className="hidden sm:inline">Change password</span>
+            </Button>
             <Button
               aria-label="Sign out"
               onClick={() => void logout()}
@@ -1398,6 +1437,33 @@ export default function App() {
           )}
         </main>
       </div>
+
+      <Dialog open={passwordDialogOpen} onOpenChange={(open) => {
+        setPasswordDialogOpen(open)
+        if (!open) setPasswordChangeError(null)
+      }}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Change your password</DialogTitle>
+            <DialogDescription>
+              Enter your current password, then choose a new password with at least 8 characters.
+            </DialogDescription>
+          </DialogHeader>
+          <form className="space-y-4" onSubmit={changePassword}>
+            <Field label="Current password" name="current_password" type="password" autoComplete="current-password" />
+            <Field label="New password" name="password" type="password" minLength={8} autoComplete="new-password" />
+            <Field label="Confirm new password" name="password_confirmation" type="password" minLength={8} autoComplete="new-password" />
+            {passwordChangeError && (
+              <p role="alert" className="rounded-lg bg-destructive/10 p-3 text-sm text-destructive">
+                {passwordChangeError}
+              </p>
+            )}
+            <Button className="w-full" disabled={passwordSaving} type="submit">
+              {passwordSaving ? 'Saving…' : 'Update password'}
+            </Button>
+          </form>
+        </DialogContent>
+      </Dialog>
 
       <Dialog open={projectDialogOpen} onOpenChange={(open) => {
         setProjectDialogOpen(open)
